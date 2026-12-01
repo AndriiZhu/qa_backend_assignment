@@ -27,3 +27,9 @@ hs_err_pid*
 .idea
 target
 *.iml
+
+# macOS
+.DS_Store
+
+# Local environment variables (tokens)
+.env

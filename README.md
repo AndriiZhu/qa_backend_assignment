@@ -1,13 +1,38 @@
-# Candidate README Template
+# GitLab Issues API test automation
 
-> Please refer to `#ASSIGNMENT.md` for detailed instructions before starting this assignment.
+Automated backend tests for the create, read, update and delete operations of the GitLab Issues API.
 
-Include a `README.md` in your submission. Do not include a pre-filled template; provide your own README that documents your assignment.
+## Prerequisites
 
-Please include:
-- A brief description of your solution and any assumptions.
-- Build and run instructions (Java version and Maven commands).
-- How to run tests.
-- Any special notes, dependencies, or trade-offs.re starting this assignment.
+- JDK 17 (Eclipse Temurin). The build is pinned to Java 17; newer JDKs are not supported by the formatter version in use.
+- Docker (optional locally, used in CI): the tests run in a Maven + Temurin 17 image, so local and CI runs use the same environment.
+- No local Maven installation is needed: the Maven Wrapper (`./mvnw`) downloads the pinned Maven version.
+- Access to a GitLab project used only for these tests, and a GitLab access token for it.
 
-Keep this file updated with any special instructions or dependencies so reviewers can run your solution easily.
+## Configuration
+
+The tests read their configuration from environment variables only. Secrets are never stored in the repository.
+
+| Variable            | Description                                               | Example              |
+|---------------------|-----------------------------------------------------------|----------------------|
+| `GITLAB_BASE_URL`   | Base URL of the GitLab instance                           | `https://gitlab.com` |
+| `GITLAB_PROJECT_ID` | Numeric ID of the test project                            | `12345678`           |
+| `GITLAB_TOKEN`      | GitLab access token (sent as `Authorization: Bearer`)     | –                    |
+
+```bash
+export GITLAB_BASE_URL=https://gitlab.com
+export GITLAB_PROJECT_ID=<your project id>
+export GITLAB_TOKEN=<your token>
+```
+
+In CI the same variables come from GitHub Secrets.
+
+## How to run
+
+```bash
+# Compile, run all tests and check formatting (fails on unformatted code)
+./mvnw verify
+
+# Format all Java sources with Google Java Format
+./mvnw spotless:apply
+```
