@@ -42,6 +42,11 @@ public final class IssuesClient {
         .post(ISSUES_PATH);
   }
 
+  /** First page of the project's issues; also used as the pre-run connectivity check. */
+  public Response list() {
+    return given().spec(spec).pathParam(PROJECT_ID_PARAM, projectId).get(ISSUES_PATH);
+  }
+
   public Response get(long issueIid) {
     return issueRequest(issueIid).get(ISSUE_PATH);
   }
