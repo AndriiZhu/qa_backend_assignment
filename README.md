@@ -27,6 +27,19 @@ export GITLAB_TOKEN=<your token>
 
 In CI the same variables come from GitHub Secrets.
 
+## Pre-run connectivity check
+
+Before the first test class, a single request to `GET /projects/:id/issues` checks the host, the token and the test project at once. If it fails, every test class fails with the same message that names the variable to fix, instead of many unrelated HTTP errors. The check fails the run rather than skipping it, so a broken environment is visible in CI.
+
+| Result             | Likely cause                                                                                         |
+|--------------------|------------------------------------------------------------------------------------------------------|
+| Host not reachable | Wrong `GITLAB_BASE_URL` or no network                                                                |
+| 401                | `GITLAB_TOKEN` is invalid, expired or revoked (OAuth2 access tokens expire after about 2 hours)      |
+| 403                | The token lacks the required scope, or the Issues feature is disabled in the project                 |
+| 404                | Wrong `GITLAB_PROJECT_ID`, no access to the project, or `GITLAB_BASE_URL` is not a GitLab instance   |
+
+Limitation: the check only reads. A read-only token passes it, and write operations then fail with 403.
+
 ## How to run
 
 ```bash
@@ -39,6 +52,9 @@ In CI the same variables come from GitHub Secrets.
 # Run only the API tests or only the end-to-end scenario
 ./mvnw test -Dtest='**/api/**'
 ./mvnw test -Dtest='**/e2e/**'
+
+# Run only the smoke subset (used by the scheduled monitoring run)
+./mvnw test -Dgroups=smoke
 
 # Open the Allure report after a test run
 ./mvnw allure:serve
