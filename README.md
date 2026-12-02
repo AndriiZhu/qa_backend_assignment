@@ -15,7 +15,7 @@ The tests read their configuration from environment variables only. Secrets are 
 
 | Variable            | Description                                               | Example              |
 |---------------------|-----------------------------------------------------------|----------------------|
-| `GITLAB_BASE_URL`   | Base URL of the GitLab instance                           | `https://gitlab.com` |
+| `GITLAB_BASE_URL`   | Host of the GitLab instance, without `/api/v4`            | `https://gitlab.com` |
 | `GITLAB_PROJECT_ID` | Numeric ID of the test project                            | `12345678`           |
 | `GITLAB_TOKEN`      | GitLab access token (sent as `Authorization: Bearer`)     | –                    |
 
@@ -35,4 +35,20 @@ In CI the same variables come from GitHub Secrets.
 
 # Format all Java sources with Google Java Format
 ./mvnw spotless:apply
+
+# Run only the API tests or only the end-to-end scenario
+./mvnw test -Dtest='**/api/**'
+./mvnw test -Dtest='**/e2e/**'
+
+# Open the Allure report after a test run
+./mvnw allure:serve
 ```
+
+## Tech stack
+
+- Java 17, Maven (Maven Wrapper)
+- JUnit 5 in specification style (`@Nested`, `@DisplayName`)
+- Rest Assured for HTTP-level assertions: status codes, headers and JSON Schema
+- Jackson for mapping requests and responses to Java records
+- AssertJ for assertions on deserialized models
+- Allure report with every request and response; the `Authorization` header is masked
