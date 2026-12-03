@@ -6,6 +6,7 @@ import com.abnamro.assignment.config.GitLabConfig;
 import com.abnamro.assignment.model.IssueRequest;
 import io.restassured.response.Response;
 import io.restassured.specification.RequestSpecification;
+import java.util.Map;
 
 /**
  * Thin client for the project issues endpoints. It only sends requests and returns the raw
@@ -35,11 +36,15 @@ public final class IssuesClient {
   }
 
   public Response create(IssueRequest request) {
-    return given()
-        .spec(spec)
-        .pathParam(PROJECT_ID_PARAM, projectId)
-        .body(request)
-        .post(ISSUES_PATH);
+    return createWithBody(request);
+  }
+
+  /**
+   * Sends a raw body, for invalid requests (missing fields, wrong values) that the typed {@link
+   * IssueRequest} cannot express.
+   */
+  public Response create(Map<String, ?> rawBody) {
+    return createWithBody(rawBody);
   }
 
   /** First page of the project's issues; also used as the pre-run connectivity check. */
@@ -55,8 +60,17 @@ public final class IssuesClient {
     return issueRequest(issueIid).body(request).put(ISSUE_PATH);
   }
 
+  /** Sends a raw body, for invalid update requests that {@link IssueRequest} cannot express. */
+  public Response update(long issueIid, Map<String, ?> rawBody) {
+    return issueRequest(issueIid).body(rawBody).put(ISSUE_PATH);
+  }
+
   public Response delete(long issueIid) {
     return issueRequest(issueIid).delete(ISSUE_PATH);
+  }
+
+  private Response createWithBody(Object body) {
+    return given().spec(spec).pathParam(PROJECT_ID_PARAM, projectId).body(body).post(ISSUES_PATH);
   }
 
   private RequestSpecification issueRequest(long issueIid) {
