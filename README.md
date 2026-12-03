@@ -40,6 +40,115 @@ Before the first test class, a single request to `GET /projects/:id/issues` chec
 
 Limitation: the check only reads. A read-only token passes it, and write operations then fail with 403.
 
+## API tests
+
+One test class per endpoint in `src/test/java/.../api`, grouped with `@Nested` classes and one `@Feature` per class in the Allure report.
+
+### Test design principle: one scenario, one request, one test
+
+- A positive scenario sends one request and is one test. The test checks everything in that response (status, schema, stored data, fields that must not change) with AssertJ soft assertions (`assertSoftly`), so every failed check is reported, not only the first one.
+- This keeps the request count low (see [Rate limit](#rate-limit)) without hiding failures: splitting the checks into one test per assertion would repeat the same request or share the response between tests.
+- Each negative case stays a separate test with its own request, because each one checks a different rule. Error responses are checked the same way, softly: status code, an error schema and a keyword (for example the field name).
+- Exception: the delete test also reads the issue back, because 204 alone does not prove the deletion.
+
+| Endpoint                                  | Covered                                                                                                       |
+|-------------------------------------------|---------------------------------------------------------------------------------------------------------------|
+| `POST /projects/:id/issues`               | one test: 201, issue schema, title and description stored as sent (unicode, HTML, quotes), opened state without `closed_at`, requested project; 400 for missing or empty title and unknown `issue_type`; `not-a-date` as `due_date` is accepted and dropped (see [FINDING-1](#FINDING-1)); title length 255 / 256 |
+| `GET /projects/:id/issues/:issue_iid`     | one test: 200, issue schema, same data as created; 404 for unknown issue and unknown project                  |
+| `PUT /projects/:id/issues/:issue_iid`     | one request updates `title`, `description`, `due_date` and `discussion_locked`, and fields not sent (`state`, `confidential`, `labels`) keep their values; 400 for empty update and unknown `state_event`; 404 for unknown issue |
+| `DELETE /projects/:id/issues/:issue_iid`  | 204 and the issue can no longer be read; 404 for unknown issue                                                |
+| Authentication                            | 401 without a token and with an invalid token, checked on create: the test project is public, so anonymous reads succeed |
+
+### Test inventory
+
+Issues and requests per run, counted from the code (requests include creating and deleting the test data).
+
+| Test class           | Tests | Issues created | Requests |
+|----------------------|-------|----------------|----------|
+| `ConnectivityTest`   | 1     | 0              | 2 (pre-run check and smoke test) |
+| `CreateIssueTest`    | 7     | 3              | 10       |
+| `GetIssueTest`       | 3     | 1              | 5        |
+| `UpdateIssueTest`    | 4     | 2              | 8        |
+| `DeleteIssueTest`    | 2     | 1              | 5        |
+| `AuthenticationTest` | 2     | 0              | 2        |
+| **API tests total**  | **19**| **7**          | **32**   |
+
+### Update parameter coverage
+
+| Parameter           | Status      | Reason                                                                                     |
+|---------------------|-------------|--------------------------------------------------------------------------------------------|
+| `title`             | Covered     | Several-fields update; fields not sent keep their values                                   |
+| `description`       | Covered     | Several-fields update                                                                      |
+| `due_date`          | Covered     | Several-fields update                                                                      |
+| `discussion_locked` | Covered     | Several-fields update                                                                      |
+| `state_event`       | Partially covered | Only an unknown value (400) is checked at API level; close and reopen are covered by the E2E scenario. |
+| `labels`            | Not covered | Creates project labels as a side effect that issue cleanup does not remove; belongs to a disposable GitLab instance |
+| `add_labels`        | Not covered | Same as `labels`                                                                           |
+| `remove_labels`     | Not covered | Same as `labels`                                                                           |
+| `confidential`      | Not covered | Checked only as unchanged after an update; visibility rules need a second user without access, so they belong to a disposable GitLab instance |
+| `issue_type`        | Not covered | Only `issue` is used; other types (incident, test_case) bring type-specific behaviour out of scope |
+| `assignee_ids`      | Not covered | Needs project members other than the token owner                                           |
+| `milestone_id`      | Not covered | Needs milestones as extra test data that would have to be created and cleaned up           |
+| `milestone`         | Not covered | Same as `milestone_id`                                                                     |
+| `severity`          | Not covered | Applies to incidents only                                                                  |
+| `updated_at`        | Not covered | Requires owner or admin rights and rewrites history; not part of the CRUD scenario          |
+
+The exact error message text is GitLab's wording, not part of the contract, so it is not compared.
+
+### Test data and isolation
+
+The suite runs against gitlab.com, where many issues created in a short time can trigger spam protection. The number of issues per run is therefore kept low.
+
+- Negative tests (400, 401, 404) do not create issues; the update tests that need an existing issue share one, created before the first of them and deleted after the test class.
+- Every positive test creates its own fresh issue, so no test depends on the state another test left behind.
+- Every created issue is deleted after the test or the class, also when the test fails. Negative create tests register their response too: if GitLab wrongly accepts an invalid request, the test fails and the issue is still removed.
+- Titles start with a run prefix (`autotest-<date>-<time>-<n>`), so data left behind by an aborted run can be traced.
+
+### Boundaries and observed behaviour
+
+- Only a few representative boundary checks run through the API. Length and format rules are cheaper and more complete at unit level in the product code.
+- The 255-character title limit is GitLab model behaviour, not part of the documented Issues API scope used for these tests.
+
+### Rate limit
+
+GitLab.com limits API requests per user: on the Free plan, a burst limit of 100 requests per minute was observed in the `ratelimit-*` response headers. Tests run sequentially on purpose: the runtime is network-bound, so parallel runs would mostly reach the rate limit sooner. The whole suite (API tests and the end-to-end scenario) is kept under 50 requests per run, so wait about a minute between consecutive runs.
+
+If GitLab still answers 429 Too Many Requests, the client waits for the `Retry-After` time (at most 60 seconds) and retries the request once. Retrying is safe for every method, because a 429 request was rejected before it was processed. The wait is logged with the method and the URL only; a second 429 fails the test.
+
+## Findings
+
+Behaviour observed on gitlab.com that differs from the documentation or from the rest of the API. None of them is a confirmed defect; they are open questions for the API owner.
+
+Tests that cover a finding carry `@Issue("FINDING-n")`; the Allure report links them to the matching section below.
+
+<a id="FINDING-1"></a>
+### FINDING-1: Invalid `due_date` is silently dropped
+
+- Documented expectation: `due_date` is a date in `YYYY-MM-DD` format. Other invalid fields (unknown `issue_type`, unknown `state_event`) return 400.
+- Actual behaviour: `not-a-date` returns 201, and the issue is stored with `due_date: null`. `2026-13-45` behaved the same during test development.
+- Impact: a client that sends a wrong date gets no error and loses the value. An open question for the API owner, not a confirmed defect.
+- Test: `CreateIssueTest` "should silently drop a due date that is not a date" documents the current behaviour, so a change on either side becomes visible.
+
+<a id="FINDING-2"></a>
+### FINDING-2: Lenient `due_date` format
+
+- Documented expectation: `YYYY-MM-DD`.
+- Actual behaviour: `31-12-2026` is accepted and stored as `2026-12-31`.
+- Impact: ambiguous formats may be parsed differently than the client intended.
+- Test: none; observed once during test development.
+
+<a id="FINDING-3"></a>
+### FINDING-3: 404 message "Not found" for an unknown issue
+
+- Documented expectation: other resources answer `404 <Resource> Not Found`, for example `404 Project Not Found`.
+- Actual behaviour: `{"message": "404 Not found"}`.
+- Impact: minor, inconsistent wording. The tests check the status and a keyword, not the exact text.
+- Test: `GetIssueTest` "should return 404 for an unknown issue iid".
+
+### Defect policy
+
+A test that fails because of a confirmed product defect is disabled with `@Disabled`, a reason and a link to the finding. This is part of an agreed defect process: the defect is reported, tracked, and the test is enabled again when the fix is released. A disabled test without a tracked defect is not allowed. No test is disabled at the moment.
+
 ## How to run
 
 ```bash

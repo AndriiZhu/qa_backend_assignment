@@ -44,7 +44,9 @@ public final class RequestSpecs {
         .setAccept(ContentType.JSON)
         .setConfig(restAssuredConfig())
         // Reads the header blacklist from LogConfig, so the token is masked in the report too
-        .addFilter(new AllureRestAssured());
+        .addFilter(new AllureRestAssured())
+        // Added after the Allure filter, so the report shows the response of the retried request
+        .addFilter(new RateLimitRetryFilter());
   }
 
   private static RestAssuredConfig restAssuredConfig() {

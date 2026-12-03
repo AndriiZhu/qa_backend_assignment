@@ -1,0 +1,65 @@
+package com.abnamro.assignment.api;
+
+import static com.abnamro.assignment.support.ApiErrorAssertions.assertApiError;
+
+import com.abnamro.assignment.client.HttpStatus;
+import com.abnamro.assignment.client.IssuesClient;
+import com.abnamro.assignment.client.RequestSpecs;
+import com.abnamro.assignment.config.GitLabConfig;
+import com.abnamro.assignment.data.IssueRequests;
+import com.abnamro.assignment.support.GitLabConnectivityExtension;
+import com.abnamro.assignment.support.TestIssues;
+import io.qameta.allure.Feature;
+import io.restassured.response.Response;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.extension.RegisterExtension;
+
+/**
+ * Uses the create endpoint: the test project is public, so anonymous reads succeed and only a write
+ * proves that a token is required.
+ */
+@Feature("Authentication")
+@ExtendWith(GitLabConnectivityExtension.class)
+@DisplayName("Authentication on POST /projects/:id/issues")
+class AuthenticationTest {
+
+  /** Clearly fake value, so no part of the real token can appear in reports. */
+  private static final String INVALID_TOKEN = "invalid-token";
+
+  private static final GitLabConfig CONFIG = GitLabConfig.fromEnvironment();
+
+  @RegisterExtension static final TestIssues TEST_ISSUES = new TestIssues(new IssuesClient(CONFIG));
+
+  @Test
+  @DisplayName("should return 401 when no token is sent")
+  void shouldRejectRequestWithoutToken() {
+    // Given
+    IssuesClient anonymousClient =
+        new IssuesClient(RequestSpecs.unauthenticated(CONFIG), CONFIG.projectId());
+
+    // When
+    Response response = anonymousClient.create(IssueRequests.withUniqueTitle());
+    TEST_ISSUES.deleteAfterEach(response);
+
+    // Then
+    assertApiError(response, HttpStatus.UNAUTHORIZED, "Unauthorized");
+  }
+
+  @Test
+  @DisplayName("should return 401 when the token is invalid")
+  void shouldRejectInvalidToken() {
+    // Given
+    GitLabConfig configWithInvalidToken =
+        new GitLabConfig(CONFIG.baseUrl(), CONFIG.projectId(), INVALID_TOKEN);
+    IssuesClient clientWithInvalidToken = new IssuesClient(configWithInvalidToken);
+
+    // When
+    Response response = clientWithInvalidToken.create(IssueRequests.withUniqueTitle());
+    TEST_ISSUES.deleteAfterEach(response);
+
+    // Then
+    assertApiError(response, HttpStatus.UNAUTHORIZED, "Unauthorized");
+  }
+}

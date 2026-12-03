@@ -1,0 +1,47 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "title": "Single issue",
+  "description": "Contract of the fields the tests rely on. Paid-tier fields (weight, epic) are not part of it; other fields are allowed.",
+  "type": "object",
+  "required": [
+    "id",
+    "iid",
+    "project_id",
+    "title",
+    "description",
+    "state",
+    "created_at",
+    "updated_at",
+    "closed_at",
+    "labels",
+    "author",
+    "confidential",
+    "issue_type",
+    "web_url"
+  ],
+  "properties": {
+    "id": { "type": "integer", "minimum": 1 },
+    "iid": { "type": "integer", "minimum": 1 },
+    "project_id": { "type": "integer", "minimum": 1 },
+    "title": { "type": "string", "minLength": 1 },
+    "description": { "type": ["string", "null"] },
+    "state": { "enum": ["opened", "closed"] },
+    "created_at": { "type": "string", "format": "date-time" },
+    "updated_at": { "type": "string", "format": "date-time" },
+    "closed_at": { "type": ["string", "null"], "format": "date-time" },
+    "due_date": { "type": ["string", "null"], "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+    "discussion_locked": { "type": ["boolean", "null"] },
+    "labels": { "type": "array", "items": { "type": "string" } },
+    "author": {
+      "type": "object",
+      "required": ["id", "username"],
+      "properties": {
+        "id": { "type": "integer" },
+        "username": { "type": "string" }
+      }
+    },
+    "confidential": { "type": "boolean" },
+    "issue_type": { "type": "string" },
+    "web_url": { "type": "string", "format": "uri" }
+  }
+}
