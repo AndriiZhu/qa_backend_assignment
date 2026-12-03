@@ -8,8 +8,11 @@ import com.abnamro.assignment.client.IssuesClient;
 import com.abnamro.assignment.config.GitLabConfig;
 import com.abnamro.assignment.data.UnknownIds;
 import com.abnamro.assignment.model.Issue;
+import com.abnamro.assignment.support.AllureSuiteLabels;
 import com.abnamro.assignment.support.GitLabConnectivityExtension;
+import com.abnamro.assignment.support.TestEpics;
 import com.abnamro.assignment.support.TestIssues;
+import io.qameta.allure.Epic;
 import io.qameta.allure.Feature;
 import io.restassured.response.Response;
 import org.junit.jupiter.api.DisplayName;
@@ -17,8 +20,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
+@Epic(TestEpics.API_TESTS)
 @Feature("Delete issue")
-@ExtendWith(GitLabConnectivityExtension.class)
+@ExtendWith({GitLabConnectivityExtension.class, AllureSuiteLabels.class})
 @DisplayName("DELETE /projects/:id/issues/:issue_iid")
 class DeleteIssueTest {
 

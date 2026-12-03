@@ -11,10 +11,14 @@ import com.abnamro.assignment.data.IssueRequests;
 import com.abnamro.assignment.data.UnknownIds;
 import com.abnamro.assignment.model.Issue;
 import com.abnamro.assignment.model.IssueRequest;
+import com.abnamro.assignment.support.AllureSuiteLabels;
 import com.abnamro.assignment.support.GitLabConnectivityExtension;
 import com.abnamro.assignment.support.Schemas;
+import com.abnamro.assignment.support.TestEpics;
 import com.abnamro.assignment.support.TestIssues;
+import io.qameta.allure.Epic;
 import io.qameta.allure.Feature;
+import io.qameta.allure.Story;
 import io.restassured.response.Response;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -23,8 +27,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
+@Epic(TestEpics.API_TESTS)
 @Feature("Update issue")
-@ExtendWith(GitLabConnectivityExtension.class)
+@ExtendWith({GitLabConnectivityExtension.class, AllureSuiteLabels.class})
 @DisplayName("PUT /projects/:id/issues/:issue_iid")
 class UpdateIssueTest {
 
@@ -34,6 +39,7 @@ class UpdateIssueTest {
 
   @Nested
   @DisplayName("with valid data")
+  @Story("With valid data")
   class WithValidData {
 
     /**
@@ -79,6 +85,7 @@ class UpdateIssueTest {
   /** A rejected update changes nothing, so these tests share one issue. */
   @Nested
   @DisplayName("with invalid data")
+  @Story("With invalid data")
   class WithInvalidData {
 
     private static Issue sharedIssue;
