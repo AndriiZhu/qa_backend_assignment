@@ -1,0 +1,11 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "title": "Error response",
+  "description": "GitLab returns parameter errors in 'error' and all other errors in 'message'; model validation errors put an object with one list per field in 'message'.",
+  "type": "object",
+  "properties": {
+    "error": { "type": "string", "minLength": 1 },
+    "message": { "type": ["string", "object"] }
+  },
+  "anyOf": [{ "required": ["error"] }, { "required": ["message"] }]
+}
