@@ -10,10 +10,14 @@ import com.abnamro.assignment.client.RequestSpecs;
 import com.abnamro.assignment.config.GitLabConfig;
 import com.abnamro.assignment.data.UnknownIds;
 import com.abnamro.assignment.model.Issue;
+import com.abnamro.assignment.support.AllureSuiteLabels;
 import com.abnamro.assignment.support.GitLabConnectivityExtension;
 import com.abnamro.assignment.support.Schemas;
+import com.abnamro.assignment.support.TestEpics;
 import com.abnamro.assignment.support.TestIssues;
+import io.qameta.allure.Epic;
 import io.qameta.allure.Feature;
+import io.qameta.allure.Story;
 import io.restassured.response.Response;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -21,8 +25,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
+@Epic(TestEpics.API_TESTS)
 @Feature("Get issue")
-@ExtendWith(GitLabConnectivityExtension.class)
+@ExtendWith({GitLabConnectivityExtension.class, AllureSuiteLabels.class})
 @DisplayName("GET /projects/:id/issues/:issue_iid")
 class GetIssueTest {
 
@@ -33,6 +38,7 @@ class GetIssueTest {
 
   @Nested
   @DisplayName("for an existing issue")
+  @Story("For an existing issue")
   class ForExistingIssue {
 
     /**
@@ -60,6 +66,7 @@ class GetIssueTest {
 
   @Nested
   @DisplayName("for an issue that does not exist")
+  @Story("For an issue that does not exist")
   class ForUnknownIssue {
 
     /** The message reads "404 Not found", unlike "404 Project Not Found" for projects. */

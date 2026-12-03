@@ -7,8 +7,11 @@ import com.abnamro.assignment.client.IssuesClient;
 import com.abnamro.assignment.client.RequestSpecs;
 import com.abnamro.assignment.config.GitLabConfig;
 import com.abnamro.assignment.data.IssueRequests;
+import com.abnamro.assignment.support.AllureSuiteLabels;
 import com.abnamro.assignment.support.GitLabConnectivityExtension;
+import com.abnamro.assignment.support.TestEpics;
 import com.abnamro.assignment.support.TestIssues;
+import io.qameta.allure.Epic;
 import io.qameta.allure.Feature;
 import io.restassured.response.Response;
 import org.junit.jupiter.api.DisplayName;
@@ -20,8 +23,9 @@ import org.junit.jupiter.api.extension.RegisterExtension;
  * Uses the create endpoint: the test project is public, so anonymous reads succeed and only a write
  * proves that a token is required.
  */
+@Epic(TestEpics.API_TESTS)
 @Feature("Authentication")
-@ExtendWith(GitLabConnectivityExtension.class)
+@ExtendWith({GitLabConnectivityExtension.class, AllureSuiteLabels.class})
 @DisplayName("Authentication on POST /projects/:id/issues")
 class AuthenticationTest {
 
