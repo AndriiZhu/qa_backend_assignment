@@ -106,10 +106,27 @@ The suite runs against gitlab.com, where many issues created in a short time can
 
 ### Boundaries and observed behaviour
 
-- Only a few representative boundary checks run through the API. Length and format rules are cheaper and more complete at unit level in the product code.
+- Only a few representative boundary checks run through the API. Length and format rules are cheaper and more complete at unit level in the product code. See [Beyond this suite](#beyond-this-suite).
 - The 255-character title limit is GitLab model behaviour, not part of the documented Issues API scope used for these tests.
 
-### Rate limit
+## End-to-end scenario
+
+One test in `src/test/java/.../e2e` follows the main user journey of an issue: create, read, update, close, reopen, delete, and a read that returns 404 after the delete. Close and reopen (`state_event`) are covered only here.
+
+- The scenario is one test, not a chain of ordered tests: each stage works on the state the previous stage left behind, and ordered tests that share state cannot run on their own. Each stage is a named step in the Allure report, so a failure shows the stage where it happened.
+- Each stage checks its own fields with soft assertions and stops the scenario before the next stage starts.
+- The update changes only the title and the description. Field-level checks are covered by the API tests; the end-to-end test verifies the flow.
+- Timestamps are compared with each other, never with the local clock: `updated_at` after the update is not before the value at creation, and `closed_at` is set and not before `created_at` after close, and empty again after reopen.
+- The issue is registered for cleanup right after the create request, before any check, so it is deleted also when a later stage fails. No polling is needed: GitLab returns its own writes on the next read.
+
+The code is layered: `IssuesClient` only sends requests and returns raw responses; `IssueSteps` (test code) turns them into business actions such as "close issue", each reported as an Allure `@Step` that fails at once if the request does not succeed; the end-to-end test is written in these steps. The API tests use the client directly, because they must check any status code, including errors.
+
+| Test class           | Tests | Issues created | Requests |
+|----------------------|-------|----------------|----------|
+| `IssueLifecycleTest` | 1     | 1              | 8 (7 in the scenario, 1 cleanup delete) |
+| **Suite total**      | **20**| **8**          | **40**   |
+
+## Rate limit
 
 GitLab.com limits API requests per user: on the Free plan, a burst limit of 100 requests per minute was observed in the `ratelimit-*` response headers. Tests run sequentially on purpose: the runtime is network-bound, so parallel runs would mostly reach the rate limit sooner. The whole suite (API tests and the end-to-end scenario) is kept under 50 requests per run, so wait about a minute between consecutive runs.
 
@@ -149,6 +166,29 @@ Tests that cover a finding carry `@Issue("FINDING-n")`; the Allure report links 
 
 A test that fails because of a confirmed product defect is disabled with `@Disabled`, a reason and a link to the finding. This is part of an agreed defect process: the defect is reported, tracked, and the test is enabled again when the fix is released. A disabled test without a tracked defect is not allowed. No test is disabled at the moment.
 
+## Beyond this suite
+
+### Unit level (owned by the GitLab team)
+
+These rules have many combinations and are cheaper and more complete in unit tests of the product code, which is not available here. The API suite therefore checks only representative cases.
+
+- Title length validation: every length around the 255-character limit, including multi-byte characters.
+- `due_date` parsing: accepted formats, invalid calendar dates, leap years (see [FINDING-1](#FINDING-1) and [FINDING-2](#FINDING-2)).
+- `state_event` transitions: close a closed issue, reopen an open one, and which fields change with each transition.
+- Label string parsing: separators, whitespace, duplicates and special characters in the comma-separated `labels` value.
+- Permission checks per role: which roles may create, update, close and delete an issue.
+
+### In a controlled environment (own GitLab instance)
+
+These checks need a GitLab instance that the tests own. They are not run against gitlab.com, because it is a shared public service with a burst limit of 100 requests per minute per user and spam protection for many issues created in a short time.
+
+- Rate limit boundary: send exactly the limit within the window; the last allowed request succeeds, and the next one returns 429 with `Retry-After` and `ratelimit-*` headers. This also exercises the client's 429 retry for real.
+- Parallel runs: run the suite with JUnit parallel execution to check that the test data of parallel tests stays isolated, and send concurrent updates to the same issue.
+
+## Allure report
+
+The report groups the tests the same way in two views. Behaviors: epic (`API tests`, `E2E tests`), feature (one per endpoint, for example `Create issue`) and story (the `@Nested` group, for example `With invalid data`). Suites: parent suite (the test level), suite (the endpoint, for example `POST /projects/:id/issues`) and sub-suite (the same group). Allure has no annotation for suites and names a suite after the innermost class, so groups with the same name in different classes would merge; the `AllureSuiteLabels` extension therefore builds the suite labels from `@Epic`, the class `@DisplayName` and `@Story`. The Packages view follows the Java classes.
+
 ## How to run
 
 ```bash
@@ -177,3 +217,4 @@ A test that fails because of a confirmed product defect is disabled with `@Disab
 - Jackson for mapping requests and responses to Java records
 - AssertJ for assertions on deserialized models
 - Allure report with every request and response; the `Authorization` header is masked
+- AspectJ weaver (Surefire `-javaagent`), required by Allure to report `@Step` methods
