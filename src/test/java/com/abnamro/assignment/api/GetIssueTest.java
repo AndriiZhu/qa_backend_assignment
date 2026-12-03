@@ -1,0 +1,93 @@
+package com.abnamro.assignment.api;
+
+import static com.abnamro.assignment.support.ApiErrorAssertions.assertApiError;
+import static io.restassured.module.jsv.JsonSchemaValidator.matchesJsonSchemaInClasspath;
+import static org.assertj.core.api.SoftAssertions.assertSoftly;
+
+import com.abnamro.assignment.client.HttpStatus;
+import com.abnamro.assignment.client.IssuesClient;
+import com.abnamro.assignment.client.RequestSpecs;
+import com.abnamro.assignment.config.GitLabConfig;
+import com.abnamro.assignment.data.UnknownIds;
+import com.abnamro.assignment.model.Issue;
+import com.abnamro.assignment.support.GitLabConnectivityExtension;
+import com.abnamro.assignment.support.Schemas;
+import com.abnamro.assignment.support.TestIssues;
+import io.qameta.allure.Feature;
+import io.restassured.response.Response;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.extension.RegisterExtension;
+
+@Feature("Get issue")
+@ExtendWith(GitLabConnectivityExtension.class)
+@DisplayName("GET /projects/:id/issues/:issue_iid")
+class GetIssueTest {
+
+  private static final GitLabConfig CONFIG = GitLabConfig.fromEnvironment();
+  private static final IssuesClient CLIENT = new IssuesClient(CONFIG);
+
+  @RegisterExtension static final TestIssues TEST_ISSUES = new TestIssues(CLIENT);
+
+  @Nested
+  @DisplayName("for an existing issue")
+  class ForExistingIssue {
+
+    /**
+     * One request, all checks on its response. The read must return the stored issue, not a
+     * different or partially filled one.
+     */
+    @Test
+    @DisplayName("should return the issue as it was created")
+    void shouldReturnCreatedIssue() {
+      // Given
+      Issue createdIssue = TEST_ISSUES.createForTest();
+
+      // When
+      Response response = CLIENT.get(createdIssue.iid());
+
+      // Then
+      assertSoftly(
+          softly -> {
+            softly.assertThat(response.statusCode()).as("status code").isEqualTo(HttpStatus.OK);
+            softly.check(() -> response.then().body(matchesJsonSchemaInClasspath(Schemas.ISSUE)));
+            softly.assertThat(response.as(Issue.class)).as("issue").isEqualTo(createdIssue);
+          });
+    }
+  }
+
+  @Nested
+  @DisplayName("for an issue that does not exist")
+  class ForUnknownIssue {
+
+    /** The message reads "404 Not found", unlike "404 Project Not Found" for projects. */
+    // Fully qualified: the Allure annotation has the same name as the Issue model
+    @io.qameta.allure.Issue("FINDING-3")
+    @Test
+    @DisplayName("should return 404 for an unknown issue iid")
+    void shouldReturnNotFoundForUnknownIid() {
+      // When
+      Response response = CLIENT.get(UnknownIds.ISSUE_IID);
+
+      // Then
+      assertApiError(response, HttpStatus.NOT_FOUND, "Not Found");
+    }
+
+    /** The project is checked before the issue, so the error names the project. */
+    @Test
+    @DisplayName("should return 404 for an unknown project")
+    void shouldReturnNotFoundForUnknownProject() {
+      // Given
+      IssuesClient clientForUnknownProject =
+          new IssuesClient(RequestSpecs.authenticated(CONFIG), UnknownIds.PROJECT_ID);
+
+      // When
+      Response response = clientForUnknownProject.get(UnknownIds.ISSUE_IID);
+
+      // Then
+      assertApiError(response, HttpStatus.NOT_FOUND, "Project Not Found");
+    }
+  }
+}
