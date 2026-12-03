@@ -19,6 +19,8 @@
         <assertj.version>3.27.7</assertj.version>
         <allure.version>2.35.6</allure.version>
         <allure-commandline.version>2.46.1</allure-commandline.version>
+        <!-- Weaves Allure's @Step aspect at class load time; without it @Step methods are not reported -->
+        <aspectj.version>1.9.27</aspectj.version>
         <!-- Same version as the slf4j-api that Rest Assured brings in transitively -->
         <slf4j.version>2.0.17</slf4j.version>
 
@@ -101,6 +103,12 @@
             <artifactId>allure-junit-platform</artifactId>
             <scope>test</scope>
         </dependency>
+        <dependency>
+            <groupId>org.aspectj</groupId>
+            <artifactId>aspectjweaver</artifactId>
+            <version>${aspectj.version}</version>
+            <scope>test</scope>
+        </dependency>
         <!-- Silences the "No SLF4J providers" warning; the tests log through Rest Assured and Allure -->
         <dependency>
             <groupId>org.slf4j</groupId>
@@ -153,6 +161,7 @@
                     </dependency>
                 </dependencies>
                 <configuration>
+                    <argLine>-javaagent:${settings.localRepository}/org/aspectj/aspectjweaver/${aspectj.version}/aspectjweaver-${aspectj.version}.jar</argLine>
                     <!-- Prints one line per test with its @DisplayName and a pass/fail mark -->
                     <reportFormat>plain</reportFormat>
                     <statelessTestsetInfoReporter
