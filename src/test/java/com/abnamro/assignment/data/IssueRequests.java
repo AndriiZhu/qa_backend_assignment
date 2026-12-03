@@ -64,8 +64,18 @@ public final class IssueRequests {
         currentTitle + UPDATED_TITLE_SUFFIX, UPDATED_DESCRIPTION, UPDATED_DUE_DATE, true, null);
   }
 
+  /** Changes only the title and the description, for the end-to-end scenario. */
+  public static IssueRequest titleAndDescriptionUpdate(String currentTitle) {
+    return new IssueRequest(
+        currentTitle + UPDATED_TITLE_SUFFIX, UPDATED_DESCRIPTION, null, null, null);
+  }
+
   public static IssueRequest close() {
     return new IssueRequest(null, null, null, null, StateEvent.CLOSE);
+  }
+
+  public static IssueRequest reopen() {
+    return new IssueRequest(null, null, null, null, StateEvent.REOPEN);
   }
 
   public static Map<String, Object> withoutTitle() {
