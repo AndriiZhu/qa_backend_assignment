@@ -33,3 +33,4 @@ target
 
 # Local environment variables (tokens)
 .env
+.allure/
