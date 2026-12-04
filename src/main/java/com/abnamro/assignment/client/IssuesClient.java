@@ -56,6 +56,14 @@ public final class IssuesClient {
     return issueRequest(issueIid).get(ISSUE_PATH);
   }
 
+  /**
+   * Sends the iid path segment as given, for values that are not a valid iid, such as a non-numeric
+   * one.
+   */
+  public Response get(String rawIssueIid) {
+    return issueRequest(rawIssueIid).get(ISSUE_PATH);
+  }
+
   public Response update(long issueIid, IssueRequest request) {
     return issueRequest(issueIid).body(request).put(ISSUE_PATH);
   }
@@ -73,7 +81,7 @@ public final class IssuesClient {
     return given().spec(spec).pathParam(PROJECT_ID_PARAM, projectId).body(body).post(ISSUES_PATH);
   }
 
-  private RequestSpecification issueRequest(long issueIid) {
+  private RequestSpecification issueRequest(Object issueIid) {
     return given()
         .spec(spec)
         .pathParam(PROJECT_ID_PARAM, projectId)

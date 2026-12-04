@@ -36,6 +36,10 @@ class AuthenticationTest {
 
   @RegisterExtension static final TestIssues TEST_ISSUES = new TestIssues(new IssuesClient(CONFIG));
 
+  /**
+   * Without a token GitLab must refuse the write, not treat the caller as an anonymous user. The
+   * response is registered for cleanup in case the issue is created anyway.
+   */
   @Test
   @DisplayName("should return 401 when no token is sent")
   void shouldRejectRequestWithoutToken() {
@@ -51,6 +55,10 @@ class AuthenticationTest {
     assertApiError(response, HttpStatus.UNAUTHORIZED, "Unauthorized");
   }
 
+  /**
+   * A token that GitLab does not know must be rejected the same way as a missing one, not fall back
+   * to anonymous access.
+   */
   @Test
   @DisplayName("should return 401 when the token is invalid")
   void shouldRejectInvalidToken() {

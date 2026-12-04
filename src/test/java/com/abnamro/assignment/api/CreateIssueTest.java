@@ -110,6 +110,21 @@ class CreateIssueTest {
       assertApiError(response, HttpStatus.BAD_REQUEST, "title");
     }
 
+    /**
+     * Only whitespace counts as blank for the presence check, so it is rejected like an empty title
+     * instead of being stored as an issue without a visible title.
+     */
+    @Test
+    @DisplayName("should return 400 when the title contains only whitespace")
+    void shouldRejectWhitespaceOnlyTitle() {
+      // When
+      Response response = CLIENT.create(IssueRequests.withWhitespaceOnlyTitle());
+      TEST_ISSUES.deleteAfterEach(response);
+
+      // Then
+      assertApiError(response, HttpStatus.BAD_REQUEST, "title");
+    }
+
     /** issue_type accepts only a fixed list of values. */
     @Test
     @DisplayName("should return 400 when the issue type is not a known value")
@@ -132,8 +147,12 @@ class CreateIssueTest {
   @Story("With an invalid due date")
   class WithInvalidDueDate {
 
+    /**
+     * A value that is not a date still creates the issue, and the due date is stored as empty. The
+     * test pins this behaviour, so a fix on GitLab's side makes it fail and gets noticed.
+     */
     // Fully qualified: the Allure annotation has the same name as the Issue model
-    @io.qameta.allure.Issue("FINDING-1")
+    @io.qameta.allure.Issue("finding-1")
     @Test
     @DisplayName("should silently drop a due date that is not a date")
     void shouldSilentlyDropInvalidDueDate() {
@@ -163,6 +182,7 @@ class CreateIssueTest {
   @Story("At the title length limit")
   class AtTitleLengthLimit {
 
+    /** The longest allowed title is stored in full, not truncated. */
     @Test
     @DisplayName("should accept a title of exactly 255 characters")
     void shouldAcceptTitleOfMaximumLength() {
@@ -185,6 +205,7 @@ class CreateIssueTest {
           });
     }
 
+    /** One character over the limit is rejected with an error that names the field. */
     @Test
     @DisplayName("should return 400 for a title of 256 characters")
     void shouldRejectTitleAboveMaximumLength() {

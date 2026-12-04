@@ -59,11 +59,31 @@ class DeleteIssueTest {
         });
   }
 
+  /** An iid that was never used in the project returns 404, not a successful no-op. */
   @Test
   @DisplayName("should return 404 for an unknown issue iid")
   void shouldReturnNotFoundForUnknownIid() {
     // When
     Response response = CLIENT.delete(UnknownIds.ISSUE_IID);
+
+    // Then
+    assertApiError(response, HttpStatus.NOT_FOUND, "Not Found");
+  }
+
+  /**
+   * A repeated delete, for example a client retry after a timeout, must report that the issue is
+   * gone instead of succeeding again. The first delete is part of the setup, so only the second one
+   * is checked.
+   */
+  @Test
+  @DisplayName("should return 404 when the issue is already deleted")
+  void shouldReturnNotFoundForDeletedIssue() {
+    // Given
+    Issue issue = TEST_ISSUES.createForTest();
+    CLIENT.delete(issue.iid()).then().statusCode(HttpStatus.NO_CONTENT);
+
+    // When
+    Response response = CLIENT.delete(issue.iid());
 
     // Then
     assertApiError(response, HttpStatus.NOT_FOUND, "Not Found");
