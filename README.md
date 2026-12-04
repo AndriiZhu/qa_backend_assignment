@@ -58,31 +58,15 @@ One test class per endpoint in `src/test/java/.../api`, grouped with `@Nested` c
 
 #### Coverage
 
-| Endpoint                                  | Covered                                                                                                       |
-|-------------------------------------------|---------------------------------------------------------------------------------------------------------------|
-| `POST /projects/:id/issues`               | one test: 201, issue schema, title and description stored as sent (unicode, HTML, quotes), opened state without `closed_at`, requested project; 400 for missing, empty or whitespace-only title and unknown `issue_type`; `not-a-date` as `due_date` is accepted and dropped (see [FINDING-1](#finding-1)); title length 255 / 256 |
-| `GET /projects/:id/issues/:issue_iid`     | one test: 200, issue schema, same data as created; 404 for unknown issue, negative iid and unknown project; 400 for a non-numeric iid |
-| `PUT /projects/:id/issues/:issue_iid`     | one request updates `title`, `description`, `due_date` and `discussion_locked`, and fields not sent (`state`, `confidential`, `labels`) keep their values; `description` length 1,048,576 / 1,048,577; 400 for empty update, unknown `state_event` and non-boolean `confidential`; 404 for unknown issue |
-| `DELETE /projects/:id/issues/:issue_iid`  | 204 and the issue can no longer be read; 404 for unknown issue and for an issue that is already deleted       |
-| Authentication                            | 401 without a token and with an invalid token, checked on create: the test project is public, so anonymous reads succeed |
+| Endpoint | Covered |
+|----------|---------|
+| `POST /projects/:id/issues` | <ul><li>One test: 201, issue schema, title and description stored as sent (unicode, HTML, quotes), opened state without `closed_at`, requested project</li><li>400 for missing, empty or whitespace-only title and unknown `issue_type`</li><li>`not-a-date` as `due_date` is accepted and dropped (see [FINDING-1](#finding-1))</li><li>Title length 255 / 256</li></ul> |
+| `GET /projects/:id/issues/:issue_iid` | <ul><li>One test: 200, issue schema, same data as created</li><li>404 for unknown issue, negative iid and unknown project</li><li>400 for a non-numeric iid</li></ul> |
+| `PUT /projects/:id/issues/:issue_iid` | <ul><li>One request updates `title`, `description`, `due_date` and `discussion_locked`, and fields not sent (`state`, `confidential`, `labels`) keep their values</li><li>`description` length 1,048,576 / 1,048,577</li><li>400 for empty update, unknown `state_event` and non-boolean `confidential`</li><li>404 for unknown issue</li></ul> |
+| `DELETE /projects/:id/issues/:issue_iid` | <ul><li>204 and the issue can no longer be read</li><li>404 for unknown issue and for an issue that is already deleted</li></ul> |
+| Authentication | <ul><li>401 without a token and with an invalid token</li><li>Checked on create: the test project is public, so anonymous reads succeed</li></ul> |
 
 The exact error message text is GitLab's wording, not part of the contract, so it is not compared.
-
-#### Test inventory
-
-Issues and requests per run, counted from the code (requests include creating and deleting the test data).
-
-| Test class           | Tests | Issues created | Requests |
-|----------------------|-------|----------------|----------|
-| `ConnectivityTest`   | 1     | 0              | 2 (pre-run check and the test)   |
-| `CreateIssueTest`    | 8     | 3              | 11       |
-| `GetIssueTest`       | 5     | 1              | 7        |
-| `UpdateIssueTest`    | 7     | 2              | 11       |
-| `DeleteIssueTest`    | 3     | 2              | 9        |
-| `AuthenticationTest` | 2     | 0              | 2        |
-| **API tests total**  | **26**| **8**          | **42**   |
-| `IssueLifecycleTest` (end-to-end) | 1 | 1     | 8 (7 in the scenario, 1 cleanup delete) |
-| **Suite total**      | **27**| **9**          | **50**   |
 
 #### Update parameter coverage
 
@@ -415,7 +399,7 @@ After a local or a Docker run, the results are in `target/allure-results` on the
 ## Assumptions and trade-offs
 
 - The tests run against gitlab.com (Free plan) in a fixed project used only for these tests; only Free-tier fields are asserted.
-- A live shared service limits the suite: about 50 requests and 9 issues per run, sequential tests, and representative boundaries instead of exhaustive ones. Wider checks belong to an [own GitLab instance](#in-a-controlled-environment-own-gitlab-instance) or to [unit level](#unit-level-owned-by-the-gitlab-team).
+- A live shared service limits the suite: one run creates 9 issues and sends about 50 requests, including test data setup and cleanup. That is half of the observed burst limit of 100 requests per minute and few enough issues to stay clear of spam protection, so the tests run sequentially and check representative boundaries instead of exhaustive ones. Wider checks belong to an [own GitLab instance](#in-a-controlled-environment-own-gitlab-instance) or to [unit level](#unit-level-owned-by-the-gitlab-team).
 - Observed behaviour that differs from the documentation is recorded as a [finding](#findings) and asserted as it is, not forced to match the documentation.
 - CI uses a personal access token, local runs can use OAuth2: an OAuth2 access token expires after about 2 hours and cannot be a static CI secret.
 - One end-to-end scenario covers the life cycle, including close and reopen; field-level checks stay in the API tests.
