@@ -132,6 +132,10 @@ class CreateIssueTest {
   @Story("With an invalid due date")
   class WithInvalidDueDate {
 
+    /**
+     * A value that is not a date still creates the issue, and the due date is stored as empty. The
+     * test pins this behaviour, so a fix on GitLab's side makes it fail and gets noticed.
+     */
     // Fully qualified: the Allure annotation has the same name as the Issue model
     @io.qameta.allure.Issue("FINDING-1")
     @Test
@@ -163,6 +167,7 @@ class CreateIssueTest {
   @Story("At the title length limit")
   class AtTitleLengthLimit {
 
+    /** The longest allowed title is stored in full, not truncated. */
     @Test
     @DisplayName("should accept a title of exactly 255 characters")
     void shouldAcceptTitleOfMaximumLength() {
@@ -185,6 +190,7 @@ class CreateIssueTest {
           });
     }
 
+    /** One character over the limit is rejected with an error that names the field. */
     @Test
     @DisplayName("should return 400 for a title of 256 characters")
     void shouldRejectTitleAboveMaximumLength() {

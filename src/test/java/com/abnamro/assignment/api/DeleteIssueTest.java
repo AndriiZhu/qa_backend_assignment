@@ -59,6 +59,7 @@ class DeleteIssueTest {
         });
   }
 
+  /** An iid that was never used in the project returns 404, not a successful no-op. */
   @Test
   @DisplayName("should return 404 for an unknown issue iid")
   void shouldReturnNotFoundForUnknownIid() {

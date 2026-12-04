@@ -95,6 +95,7 @@ class UpdateIssueTest {
       sharedIssue = TEST_ISSUES.createForClass();
     }
 
+    /** The documentation requires at least one updatable attribute; an empty body is an error. */
     @Test
     @DisplayName("should return 400 when no updatable field is sent")
     void shouldRejectEmptyUpdate() {
@@ -116,6 +117,7 @@ class UpdateIssueTest {
       assertApiError(response, HttpStatus.BAD_REQUEST, "state_event");
     }
 
+    /** An update of an iid that does not exist must not create an issue or succeed silently. */
     @Test
     @DisplayName("should return 404 for an unknown issue iid")
     void shouldReturnNotFoundForUnknownIid() {

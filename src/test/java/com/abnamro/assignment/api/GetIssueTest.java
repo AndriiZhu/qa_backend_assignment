@@ -69,7 +69,10 @@ class GetIssueTest {
   @Story("For an issue that does not exist")
   class ForUnknownIssue {
 
-    /** The message reads "404 Not found", unlike "404 Project Not Found" for projects. */
+    /**
+     * An iid that was never used in the project returns 404. The message reads "404 Not found",
+     * unlike "404 Project Not Found" for projects.
+     */
     // Fully qualified: the Allure annotation has the same name as the Issue model
     @io.qameta.allure.Issue("FINDING-3")
     @Test
