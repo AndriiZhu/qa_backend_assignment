@@ -100,4 +100,35 @@ class GetIssueTest {
       assertApiError(response, HttpStatus.NOT_FOUND, "Project Not Found");
     }
   }
+
+  @Nested
+  @DisplayName("with an invalid issue iid")
+  @Story("With an invalid issue iid")
+  class WithInvalidIid {
+
+    /** The iid is type-checked before any lookup, so a non-numeric value is a client error. */
+    @Test
+    @DisplayName("should return 400 when the iid is not a number")
+    void shouldRejectNonNumericIid() {
+      // When
+      Response response = CLIENT.get(UnknownIds.NON_NUMERIC_ISSUE_IID);
+
+      // Then
+      assertApiError(response, HttpStatus.BAD_REQUEST, "issue_iid");
+    }
+
+    /**
+     * A negative number passes the type check, so it is looked up like any other iid and not found.
+     * It must not cause a server error.
+     */
+    @Test
+    @DisplayName("should return 404 for a negative iid")
+    void shouldReturnNotFoundForNegativeIid() {
+      // When
+      Response response = CLIENT.get(UnknownIds.NEGATIVE_ISSUE_IID);
+
+      // Then
+      assertApiError(response, HttpStatus.NOT_FOUND, "Not Found");
+    }
+  }
 }

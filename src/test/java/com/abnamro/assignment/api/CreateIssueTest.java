@@ -110,6 +110,21 @@ class CreateIssueTest {
       assertApiError(response, HttpStatus.BAD_REQUEST, "title");
     }
 
+    /**
+     * Only whitespace counts as blank for the presence check, so it is rejected like an empty title
+     * instead of being stored as an issue without a visible title.
+     */
+    @Test
+    @DisplayName("should return 400 when the title contains only whitespace")
+    void shouldRejectWhitespaceOnlyTitle() {
+      // When
+      Response response = CLIENT.create(IssueRequests.withWhitespaceOnlyTitle());
+      TEST_ISSUES.deleteAfterEach(response);
+
+      // Then
+      assertApiError(response, HttpStatus.BAD_REQUEST, "title");
+    }
+
     /** issue_type accepts only a fixed list of values. */
     @Test
     @DisplayName("should return 400 when the issue type is not a known value")

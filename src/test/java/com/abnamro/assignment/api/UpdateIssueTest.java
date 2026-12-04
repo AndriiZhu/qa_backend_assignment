@@ -37,6 +37,17 @@ class UpdateIssueTest {
 
   @RegisterExtension static final TestIssues TEST_ISSUES = new TestIssues(CLIENT);
 
+  /**
+   * Shared by the tests whose update is rejected or changes only the description: none of them
+   * depends on the issue's other field values, so they need no fresh issue each.
+   */
+  private static Issue sharedIssue;
+
+  @BeforeAll
+  static void createSharedIssue() {
+    sharedIssue = TEST_ISSUES.createForClass();
+  }
+
   @Nested
   @DisplayName("with valid data")
   @Story("With valid data")
@@ -82,18 +93,10 @@ class UpdateIssueTest {
     }
   }
 
-  /** A rejected update changes nothing, so these tests share one issue. */
   @Nested
   @DisplayName("with invalid data")
   @Story("With invalid data")
   class WithInvalidData {
-
-    private static Issue sharedIssue;
-
-    @BeforeAll
-    static void createSharedIssue() {
-      sharedIssue = TEST_ISSUES.createForClass();
-    }
 
     /** The documentation requires at least one updatable attribute; an empty body is an error. */
     @Test
@@ -117,6 +120,18 @@ class UpdateIssueTest {
       assertApiError(response, HttpStatus.BAD_REQUEST, "state_event");
     }
 
+    /** Boolean attributes are type-checked: a value that is not a boolean is not ignored. */
+    @Test
+    @DisplayName("should return 400 when confidential is not a boolean")
+    void shouldRejectNonBooleanConfidential() {
+      // When
+      Response response =
+          CLIENT.update(sharedIssue.iid(), IssueRequests.withNonBooleanConfidential());
+
+      // Then
+      assertApiError(response, HttpStatus.BAD_REQUEST, "confidential");
+    }
+
     /** An update of an iid that does not exist must not create an issue or succeed silently. */
     @Test
     @DisplayName("should return 404 for an unknown issue iid")
@@ -126,6 +141,55 @@ class UpdateIssueTest {
 
       // Then
       assertApiError(response, HttpStatus.NOT_FOUND, "Not Found");
+    }
+  }
+
+  /**
+   * The description limit of 1,048,576 characters is documented for the Issues API. It is checked
+   * on update with the shared issue, so the boundary costs no extra issue.
+   */
+  @Nested
+  @DisplayName("at the description length limit")
+  @Story("At the description length limit")
+  class AtDescriptionLengthLimit {
+
+    /**
+     * The longest allowed description is stored in full. The description is compared with a boolean
+     * check, so a failure does not print 1 MiB of text into the report.
+     */
+    @Test
+    @DisplayName("should accept a description of exactly 1,048,576 characters")
+    void shouldAcceptDescriptionOfMaximumLength() {
+      // Given
+      IssueRequest update = IssueRequests.descriptionUpdate(IssueRequests.MAX_DESCRIPTION_LENGTH);
+
+      // When
+      Response response = CLIENT.update(sharedIssue.iid(), update);
+
+      // Then
+      Issue updated = response.as(Issue.class);
+      assertSoftly(
+          softly -> {
+            softly.assertThat(response.statusCode()).as("status code").isEqualTo(HttpStatus.OK);
+            softly
+                .assertThat(update.description().equals(updated.description()))
+                .as("description stored in full")
+                .isTrue();
+          });
+    }
+
+    /** One character over the limit is rejected with an error that names the field. */
+    @Test
+    @DisplayName("should return 400 for a description of 1,048,577 characters")
+    void shouldRejectDescriptionAboveMaximumLength() {
+      // When
+      Response response =
+          CLIENT.update(
+              sharedIssue.iid(),
+              IssueRequests.descriptionUpdate(IssueRequests.MAX_DESCRIPTION_LENGTH + 1));
+
+      // Then
+      assertApiError(response, HttpStatus.BAD_REQUEST, "description");
     }
   }
 }
