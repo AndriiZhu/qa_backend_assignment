@@ -152,7 +152,7 @@ class CreateIssueTest {
      * test pins this behaviour, so a fix on GitLab's side makes it fail and gets noticed.
      */
     // Fully qualified: the Allure annotation has the same name as the Issue model
-    @io.qameta.allure.Issue("FINDING-1")
+    @io.qameta.allure.Issue("finding-1")
     @Test
     @DisplayName("should silently drop a due date that is not a date")
     void shouldSilentlyDropInvalidDueDate() {

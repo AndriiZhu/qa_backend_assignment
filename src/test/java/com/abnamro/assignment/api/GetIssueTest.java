@@ -74,7 +74,7 @@ class GetIssueTest {
      * unlike "404 Project Not Found" for projects.
      */
     // Fully qualified: the Allure annotation has the same name as the Issue model
-    @io.qameta.allure.Issue("FINDING-3")
+    @io.qameta.allure.Issue("finding-3")
     @Test
     @DisplayName("should return 404 for an unknown issue iid")
     void shouldReturnNotFoundForUnknownIid() {
