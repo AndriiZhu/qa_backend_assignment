@@ -215,10 +215,7 @@ These checks need a GitLab instance that the tests own. They are not run against
 
 - Rate limit boundary: send exactly the limit within the window; the last allowed request succeeds, and the next one returns 429 with `Retry-After` and `ratelimit-*` headers. This also exercises the client's 429 retry for real.
 - Parallel runs: run the suite with JUnit parallel execution to check that the test data of parallel tests stays isolated, and send concurrent updates to the same issue.
-
-### Monitoring (owned by the service owner)
-
-The pipeline has no scheduled run against gitlab.com. Synthetic monitoring of a production service belongs to its owner, who can act on an alert. A scheduled run from this project would only add load to a shared third-party service and report outages that nobody here can fix.
+- Destructive cases: delete or archive the test project, revoke the token or change the member's role during a run, and check the error responses.
 
 ## Allure report
 
@@ -260,26 +257,42 @@ docker run --rm -v "$PWD":/workspace -w /workspace -v "$HOME/.m2":/root/.m2 \
 
 The workflow `.github/workflows/ci.yml` runs on every push and pull request to `master`, and on demand. Both jobs run in the Docker image above with `./mvnw`, so CI uses the same Java and Maven versions as a local run.
 
+The diagram shows where this suite fits in a full backend delivery pipeline with two test stages.
+
 ```mermaid
 graph TD
-  trigger["push or pull request to master<br/>workflow_dispatch"] --> format
-  subgraph static["Job: static-checks"]
-    format["Compile and Spotless check"] --> sonar["SonarCloud analysis and quality gate"]
+  subgraph prStage["Pull request in the backend repository: controlled environment"]
+    build["Build and unit tests"] -.-> backendChecks["Static checks"]
+    backendChecks -.-> containers["Start the backend in containers<br/>docker compose / Testcontainers"]
+    containers -.-> wideApi["API tests with wider scope<br/>rate limit boundary, parallel runs, destructive cases"]
   end
-  sonar --> api
-  subgraph tests["Job: tests"]
-    api["API tests"] -->|pass| e2e["End-to-end test"]
+  wideApi -.->|merge| deploy["Deploy to the test environment"]
+  deploy -.->|repository_dispatch| trigger
+  subgraph suite["This suite: post-deploy verification on the live environment"]
+    trigger["push or pull request to master<br/>workflow_dispatch"] --> staticChecks["Job static-checks<br/>Spotless, SonarCloud"]
+    staticChecks --> api["API tests"]
+    api --> e2e["End-to-end test"]
     e2e --> report["Allure report"]
-    api -.->|fail| report
+    report --> artifact["Artifact allure-report<br/>every run"]
+    report -->|master only| pages["Publish to gh-pages<br/>with history"]
+    report -.-> notify["Summary to Slack / Teams"]
   end
-  report --> artifact["Artifact allure-report<br/>every run"]
-  report -->|master only| pages["Publish to gh-pages<br/>with history"]
+  suite -.->|all tests pass| promote["Promote to the next environment"]
+
+  classDef implemented fill:#d1f0d8,stroke:#1a7f37,stroke-width:2px,color:#000
+  classDef planned fill:#f0f0f0,stroke:#8c8c8c,stroke-dasharray:5 5,color:#555
+  class trigger,staticChecks,api,e2e,report,artifact,pages implemented
+  class build,backendChecks,containers,wideApi,deploy,notify,promote planned
 ```
+
+Legend: green with a solid border is implemented in this repository (`.github/workflows/ci.yml`); grey with a dashed border is planned. The wider-scope API tests are described in [Beyond this suite](#in-a-controlled-environment-own-gitlab-instance).
+
+This suite can live in a separate repository, as it does now, triggered by the deployment (for example with `repository_dispatch`), or inside the backend repository as a pipeline stage.
 
 | Job                 | Steps                                                                                                         |
 |---------------------|---------------------------------------------------------------------------------------------------------------|
 | `Static checks`     | Compile, check formatting (Spotless), SonarCloud analysis with its quality gate                               |
-| `API and E2E tests` | API tests, then the end-to-end scenario if they pass, then the Allure report (also when tests fail)          |
+| `API and E2E tests` | API tests, then the end-to-end scenario, then the Allure report; each step runs also when an earlier one fails |
 
 - One run at a time: all runs share one GitLab user and its rate limit, so the workflow uses one concurrency group. A running pipeline is never cancelled, so its tests always delete the issues they created.
 - SonarCloud analyses the framework code without a coverage condition: writing tests for the test framework is out of scope.
