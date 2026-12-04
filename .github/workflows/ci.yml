@@ -141,3 +141,6 @@ jobs:
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: target/site/allure-maven-plugin
+          # One commit without parents per publish, so gh-pages does not grow with every report;
+          # the trend history is still kept, because the report already contains it
+          force_orphan: true
