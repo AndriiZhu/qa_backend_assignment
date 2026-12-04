@@ -21,7 +21,7 @@ The tests read their configuration from environment variables only. Secrets are 
 
 | Variable            | Description                                               | Example              |
 |---------------------|-----------------------------------------------------------|----------------------|
-| `GITLAB_BASE_URL`   | Host of the GitLab instance, without `/api/v4`            | `https://gitlab.com` |
+| `GITLAB_BASE_URL`   | Host of the GitLab instance; the client appends `/api/v4`, do not include it | `https://gitlab.com` |
 | `GITLAB_PROJECT_ID` | Numeric ID of the test project                            | `12345678`           |
 | `GITLAB_TOKEN`      | GitLab access token (sent as `Authorization: Bearer`)     | –                    |
 
@@ -42,21 +42,31 @@ The client sends any GitLab access token in the `Authorization: Bearer` header, 
 
 Both token types need the `api` scope: the tests create, update and delete issues.
 
-To get an OAuth2 access token on gitlab.com (authorization code flow):
+To get an OAuth2 access token on gitlab.com, use the device authorization grant: it needs no client secret and no redirect handling, only a browser to approve the access. The commands below use `curl` and `jq`, and must run in the same shell session.
 
-1. In GitLab, open **User settings > Applications** and add an application with the `api` scope and a redirect URI such as `http://localhost:8080/callback`. Keep the application ID and secret.
-2. Open this URL in a browser, approve the access, and copy the `code` parameter from the address of the redirect page (nothing needs to listen on that address):
-   `https://gitlab.com/oauth/authorize?client_id=<application id>&redirect_uri=http://localhost:8080/callback&response_type=code&scope=api&state=<random value>`
-3. Exchange the code for a token and copy `access_token` from the response into `GITLAB_TOKEN`:
+1. In GitLab, open **User settings > Access > Applications** (avatar > **Edit profile**) and add an application: scope `api`, **Confidential** cleared, **Device authorization grant** selected. The form also asks for a redirect URI, which this flow does not use (for example `http://localhost`). After saving, copy the **Application ID** field (a long hexadecimal string): it is the `client_id`. The number in the page URL is not the client ID, and GitLab answers `invalid_client` to it.
+2. Request a device code and show the code to enter:
 
 ```bash
-curl -s -X POST https://gitlab.com/oauth/token \
+export GITLAB_CLIENT_ID=<Application ID field>
+response=$(curl -s -X POST https://gitlab.com/oauth/authorize_device \
   --data-urlencode "client_id=$GITLAB_CLIENT_ID" \
-  --data-urlencode "client_secret=$GITLAB_CLIENT_SECRET" \
-  --data-urlencode "code=<code from step 2>" \
-  --data-urlencode "grant_type=authorization_code" \
-  --data-urlencode "redirect_uri=http://localhost:8080/callback"
+  --data-urlencode "scope=api")
+echo "$response" | jq '{verification_uri, user_code, expires_in}'
 ```
+
+3. Open `verification_uri` in a browser, enter `user_code` and authorize the application, within `expires_in` seconds.
+4. Exchange the device code for an access token. The token goes straight into `GITLAB_TOKEN` and is not printed:
+
+```bash
+export GITLAB_TOKEN=$(curl -s -X POST https://gitlab.com/oauth/token \
+  --data-urlencode "client_id=$GITLAB_CLIENT_ID" \
+  --data-urlencode "device_code=$(echo "$response" | jq -r .device_code)" \
+  --data-urlencode "grant_type=urn:ietf:params:oauth:grant-type:device_code" \
+  | jq -r .access_token)
+```
+
+If `GITLAB_TOKEN` is `null`, the access was not approved yet or the device code expired: approve it and repeat step 4, or start again from step 2.
 
 The access token is valid for about 2 hours; after that, the pre-run connectivity check fails with 401.
 
@@ -86,10 +96,10 @@ One test class per endpoint in `src/test/java/.../api`, grouped with `@Nested` c
 
 | Endpoint                                  | Covered                                                                                                       |
 |-------------------------------------------|---------------------------------------------------------------------------------------------------------------|
-| `POST /projects/:id/issues`               | one test: 201, issue schema, title and description stored as sent (unicode, HTML, quotes), opened state without `closed_at`, requested project; 400 for missing or empty title and unknown `issue_type`; `not-a-date` as `due_date` is accepted and dropped (see [FINDING-1](#FINDING-1)); title length 255 / 256 |
-| `GET /projects/:id/issues/:issue_iid`     | one test: 200, issue schema, same data as created; 404 for unknown issue and unknown project                  |
-| `PUT /projects/:id/issues/:issue_iid`     | one request updates `title`, `description`, `due_date` and `discussion_locked`, and fields not sent (`state`, `confidential`, `labels`) keep their values; 400 for empty update and unknown `state_event`; 404 for unknown issue |
-| `DELETE /projects/:id/issues/:issue_iid`  | 204 and the issue can no longer be read; 404 for unknown issue                                                |
+| `POST /projects/:id/issues`               | one test: 201, issue schema, title and description stored as sent (unicode, HTML, quotes), opened state without `closed_at`, requested project; 400 for missing, empty or whitespace-only title and unknown `issue_type`; `not-a-date` as `due_date` is accepted and dropped (see [FINDING-1](#FINDING-1)); title length 255 / 256 |
+| `GET /projects/:id/issues/:issue_iid`     | one test: 200, issue schema, same data as created; 404 for unknown issue, negative iid and unknown project; 400 for a non-numeric iid |
+| `PUT /projects/:id/issues/:issue_iid`     | one request updates `title`, `description`, `due_date` and `discussion_locked`, and fields not sent (`state`, `confidential`, `labels`) keep their values; `description` length 1,048,576 / 1,048,577; 400 for empty update, unknown `state_event` and non-boolean `confidential`; 404 for unknown issue |
+| `DELETE /projects/:id/issues/:issue_iid`  | 204 and the issue can no longer be read; 404 for unknown issue and for an issue that is already deleted       |
 | Authentication                            | 401 without a token and with an invalid token, checked on create: the test project is public, so anonymous reads succeed |
 
 ### Test inventory
@@ -99,26 +109,26 @@ Issues and requests per run, counted from the code (requests include creating an
 | Test class           | Tests | Issues created | Requests |
 |----------------------|-------|----------------|----------|
 | `ConnectivityTest`   | 1     | 0              | 2 (pre-run check and the test)   |
-| `CreateIssueTest`    | 7     | 3              | 10       |
-| `GetIssueTest`       | 3     | 1              | 5        |
-| `UpdateIssueTest`    | 4     | 2              | 8        |
-| `DeleteIssueTest`    | 2     | 1              | 5        |
+| `CreateIssueTest`    | 8     | 3              | 11       |
+| `GetIssueTest`       | 5     | 1              | 7        |
+| `UpdateIssueTest`    | 7     | 2              | 11       |
+| `DeleteIssueTest`    | 3     | 2              | 9        |
 | `AuthenticationTest` | 2     | 0              | 2        |
-| **API tests total**  | **19**| **7**          | **32**   |
+| **API tests total**  | **26**| **8**          | **42**   |
 
 ### Update parameter coverage
 
 | Parameter           | Status      | Reason                                                                                     |
 |---------------------|-------------|--------------------------------------------------------------------------------------------|
 | `title`             | Covered     | Several-fields update; fields not sent keep their values                                   |
-| `description`       | Covered     | Several-fields update                                                                      |
+| `description`       | Covered     | Several-fields update; length limit 1,048,576 accepted, 1,048,577 rejected                  |
 | `due_date`          | Covered     | Several-fields update                                                                      |
 | `discussion_locked` | Covered     | Several-fields update                                                                      |
 | `state_event`       | Partially covered | Only an unknown value (400) is checked at API level; close and reopen are covered by the E2E scenario. |
 | `labels`            | Not covered | Creates project labels as a side effect that issue cleanup does not remove; belongs to a disposable GitLab instance |
 | `add_labels`        | Not covered | Same as `labels`                                                                           |
 | `remove_labels`     | Not covered | Same as `labels`                                                                           |
-| `confidential`      | Not covered | Checked only as unchanged after an update; visibility rules need a second user without access, so they belong to a disposable GitLab instance |
+| `confidential`      | Partially covered | A non-boolean value returns 400, and the value is checked as unchanged after an update; visibility rules need a second user without access, so they belong to a disposable GitLab instance. `yes` is accepted as `true` (see [FINDING-4](#FINDING-4)) |
 | `issue_type`        | Not covered | Only `issue` is used; other types (incident, test_case) bring type-specific behaviour out of scope |
 | `assignee_ids`      | Not covered | Needs project members other than the token owner                                           |
 | `milestone_id`      | Not covered | Needs milestones as extra test data that would have to be created and cleaned up           |
@@ -132,7 +142,7 @@ The exact error message text is GitLab's wording, not part of the contract, so i
 
 The suite runs against gitlab.com, where many issues created in a short time can trigger spam protection. The number of issues per run is therefore kept low.
 
-- Negative tests (400, 401, 404) do not create issues; the update tests that need an existing issue share one, created before the first of them and deleted after the test class.
+- Negative tests (400, 401, 404) do not create issues; the update tests that need an existing issue (rejected updates and the description length limit) share one, created before the first of them and deleted after the test class. The repeated delete test is the exception: it needs an issue that existed and was deleted.
 - Every positive test creates its own fresh issue, so no test depends on the state another test left behind.
 - Every created issue is deleted after the test or the class, also when the test fails. Negative create tests register their response too: if GitLab wrongly accepts an invalid request, the test fails and the issue is still removed.
 - Titles start with a run prefix (`autotest-<date>-<time>-<n>`), so data left behind by an aborted run can be traced.
@@ -141,6 +151,8 @@ The suite runs against gitlab.com, where many issues created in a short time can
 
 - Only a few representative boundary checks run through the API. Length and format rules are cheaper and more complete at unit level in the product code. See [Beyond this suite](#beyond-this-suite).
 - The 255-character title limit is GitLab model behaviour, not part of the documented Issues API scope used for these tests.
+- The 1,048,576-character `description` limit is documented. It is checked on update with the shared issue, so the boundary needs no extra issue. The stored description is compared with a boolean check, so a failure does not print 1 MiB of text; the request and response attachments in the Allure report are about 1 MiB each.
+- Invalid issue iids in the path: a non-numeric iid fails the type check (400), a negative iid passes it and is not found (404).
 
 ## End-to-end scenario
 
@@ -157,11 +169,11 @@ The code is layered: `IssuesClient` only sends requests and returns raw response
 | Test class           | Tests | Issues created | Requests |
 |----------------------|-------|----------------|----------|
 | `IssueLifecycleTest` | 1     | 1              | 8 (7 in the scenario, 1 cleanup delete) |
-| **Suite total**      | **20**| **8**          | **40**   |
+| **Suite total**      | **27**| **9**          | **50**   |
 
 ## Rate limit
 
-GitLab.com limits API requests per user: on the Free plan, a burst limit of 100 requests per minute was observed in the `ratelimit-*` response headers. Tests run sequentially on purpose: the runtime is network-bound, so parallel runs would mostly reach the rate limit sooner. The whole suite (API tests and the end-to-end scenario) is kept under 50 requests per run, so wait about a minute between consecutive runs.
+GitLab.com limits API requests per user: on the Free plan, a burst limit of 100 requests per minute was observed in the `ratelimit-*` response headers. Tests run sequentially on purpose: the runtime is network-bound, so parallel runs would mostly reach the rate limit sooner. The whole suite (API tests and the end-to-end scenario) sends about 50 requests per run, half of the burst limit, so wait about a minute between consecutive runs.
 
 If GitLab still answers 429 Too Many Requests, the client waits for the `Retry-After` time (at most 60 seconds) and retries the request once. Retrying is safe for every method, because a 429 request was rejected before it was processed. The wait is logged with the method and the URL only; a second 429 fails the test.
 
@@ -192,8 +204,17 @@ Tests that cover a finding carry `@Issue("FINDING-n")`; the Allure report links 
 
 - Documented expectation: other resources answer `404 <Resource> Not Found`, for example `404 Project Not Found`.
 - Actual behaviour: `{"message": "404 Not found"}`.
+- Also observed: a repeated delete of an already deleted issue answers `404 Issue Not Found`, so the wording depends on whether the iid ever existed.
 - Impact: minor, inconsistent wording. The tests check the status and a keyword, not the exact text.
 - Test: `GetIssueTest` "should return 404 for an unknown issue iid".
+
+<a id="FINDING-4"></a>
+### FINDING-4: Lenient boolean values
+
+- Documented expectation: `confidential` is a boolean.
+- Actual behaviour: `"yes"` is accepted and stored as `confidential: true`; a value such as `not-a-boolean` returns 400 `confidential is invalid`.
+- Impact: a client that sends a word instead of `true` or `false` may change the visibility of an issue without noticing. An open question for the API owner, not a confirmed defect.
+- Test: none; observed once during test development. The API test checks the rejected value only.
 
 ### Defect policy
 
@@ -205,7 +226,8 @@ A test that fails because of a confirmed product defect is disabled with `@Disab
 
 These rules have many combinations and are cheaper and more complete in unit tests of the product code, which is not available here. The API suite therefore checks only representative cases.
 
-- Title length validation: every length around the 255-character limit, including multi-byte characters.
+- Title and description length validation: every length around the 255-character and 1,048,576-character limits, including multi-byte characters.
+- Full field-by-field contract of create and update: one recursive comparison of the expected and the actual JSON (for example AssertJ `usingRecursiveComparison` or JSONAssert) belongs to lower test levels. The API suite checks representative fields only, to keep the number of requests and issues low.
 - `due_date` parsing: accepted formats, invalid calendar dates, leap years (see [FINDING-1](#FINDING-1) and [FINDING-2](#FINDING-2)).
 - `state_event` transitions: close a closed issue, reopen an open one, and which fields change with each transition.
 - Label string parsing: separators, whitespace, duplicates and special characters in the comma-separated `labels` value.
