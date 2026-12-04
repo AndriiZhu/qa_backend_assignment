@@ -1,0 +1,143 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+# All runs share one GitLab user and its rate limit, so two runs never call gitlab.com at the
+# same time. A running pipeline is never cancelled, so its tests always delete the issues they created.
+concurrency:
+  group: gitlab-com-api
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  # Java takes user.home from the container user (root), not from HOME, which GitHub sets to
+  # /github/home. Pointing the Maven Wrapper to the same folder keeps everything in one cached path.
+  MAVEN_USER_HOME: /root/.m2
+
+jobs:
+  static-checks:
+    name: Static checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container: maven:3.10.2-eclipse-temurin-17-noble
+    outputs:
+      gitlab-token-available: ${{ steps.secrets.outputs.gitlab-token-available }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+        with:
+          # SonarCloud needs the full history to tell new code from old code
+          fetch-depth: 0
+
+      - name: Trust the workspace for Git
+        # The workspace belongs to the runner user, but the container runs as root
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Cache Maven repository and wrapper
+        uses: actions/cache@v6
+        with:
+          path: /root/.m2
+          key: maven-${{ github.job }}-${{ hashFiles('pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: maven-${{ github.job }}-
+
+      - name: Check that secrets are available
+        id: secrets
+        # Pull requests from forks get no secrets: skip what needs them instead of failing
+        env:
+          GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          if [ -n "$GITLAB_TOKEN" ]; then
+            echo "gitlab-token-available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::GITLAB_TOKEN is not available (for example in a pull request from a fork): the tests job is skipped."
+          fi
+          if [ -n "$SONAR_TOKEN" ]; then
+            echo "sonar-token-available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::SONAR_TOKEN is not available (for example in a pull request from a fork): the SonarCloud analysis is skipped."
+          fi
+
+      - name: Compile and check formatting
+        run: ./mvnw -B -ntp test-compile spotless:check
+
+      - name: SonarCloud analysis and quality gate
+        if: steps.secrets.outputs.sonar-token-available == 'true'
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: ./mvnw -B -ntp sonar:sonar -Dsonar.qualitygate.wait=true
+
+  tests:
+    name: API and E2E tests
+    needs: static-checks
+    if: needs.static-checks.outputs.gitlab-token-available == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container: maven:3.10.2-eclipse-temurin-17-noble
+    permissions:
+      # Publishing the report pushes to the gh-pages branch
+      contents: write
+    env:
+      GITLAB_BASE_URL: ${{ vars.GITLAB_BASE_URL }}
+      GITLAB_PROJECT_ID: ${{ vars.GITLAB_PROJECT_ID }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      - name: Cache Maven repository and wrapper
+        uses: actions/cache@v6
+        with:
+          path: /root/.m2
+          key: maven-${{ github.job }}-${{ hashFiles('pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: maven-${{ github.job }}-
+
+      - name: API tests
+        env:
+          GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
+        run: ./mvnw -B -ntp test -Dtest='**/api/**'
+
+      - name: End-to-end test
+        # Runs also when API tests fail, so the report shows both test levels
+        if: ${{ !cancelled() }}
+        env:
+          GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
+        # The build deletes target/allure-results before the tests; skip that to keep the API results
+        run: ./mvnw -B -ntp test -Dtest='**/e2e/**' -Dmaven.clean.skip=true
+
+      - name: Check out the published report for its history
+        if: ${{ !cancelled() }}
+        # The gh-pages branch does not exist before the first publish
+        continue-on-error: true
+        uses: actions/checkout@v7
+        with:
+          ref: gh-pages
+          path: gh-pages
+
+      - name: Generate Allure report
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -d gh-pages/history ]; then
+            cp -r gh-pages/history target/allure-results/
+          fi
+          ./mvnw -B -ntp allure:report
+
+      - name: Upload Allure report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: allure-report
+          path: target/site/allure-maven-plugin
+
+      - name: Publish Allure report to GitHub Pages
+        if: ${{ !cancelled() && github.ref == 'refs/heads/master' }}
+        uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4.1.0
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: target/site/allure-maven-plugin

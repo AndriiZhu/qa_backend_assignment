@@ -32,6 +32,14 @@
         <allure-maven.version>2.18.0</allure-maven.version>
         <spotless.version>3.12.0</spotless.version>
         <google-java-format.version>1.28.0</google-java-format.version>
+        <sonar-maven-plugin.version>5.1.0.4751</sonar-maven-plugin.version>
+
+        <!-- SonarCloud analysis of the framework code; SONAR_TOKEN comes from the environment -->
+        <sonar.host.url>https://sonarcloud.io</sonar.host.url>
+        <sonar.organization>andriizhu</sonar.organization>
+        <sonar.projectKey>AndriiZhu_qa_backend_assignment</sonar.projectKey>
+        <!-- No coverage condition: writing tests for the test framework is out of scope -->
+        <sonar.coverage.exclusions>**/*</sonar.coverage.exclusions>
     </properties>
 
     <dependencyManagement>
@@ -177,6 +185,12 @@
                 <configuration>
                     <reportVersion>${allure-commandline.version}</reportVersion>
                 </configuration>
+            </plugin>
+            <plugin>
+                <!-- Declared only to pin the version of ./mvnw sonar:sonar; not bound to any phase -->
+                <groupId>org.sonarsource.scanner.maven</groupId>
+                <artifactId>sonar-maven-plugin</artifactId>
+                <version>${sonar-maven-plugin.version}</version>
             </plugin>
             <plugin>
                 <groupId>com.diffplug.spotless</groupId>
