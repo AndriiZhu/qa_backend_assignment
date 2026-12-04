@@ -1,11 +1,15 @@
 # GitLab Issues API test automation
 
+[![CI](https://github.com/AndriiZhu/qa_backend_assignment/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/AndriiZhu/qa_backend_assignment/actions/workflows/ci.yml)
+
 Automated backend tests for the create, read, update and delete operations of the GitLab Issues API.
+
+Latest test report from the `master` branch: [Allure report](https://andriizhu.github.io/qa_backend_assignment/).
 
 ## Prerequisites
 
 - JDK 17 (Eclipse Temurin). The build is pinned to Java 17; newer JDKs are not supported by the formatter version in use.
-- Docker (optional locally, used in CI): the tests run in a Maven + Temurin 17 image, so local and CI runs use the same environment.
+- Docker (optional locally, used in CI): the tests run in the `maven:3.10.2-eclipse-temurin-17-noble` image, so local and CI runs use the same environment.
 - No local Maven installation is needed: the Maven Wrapper (`./mvnw`) downloads the pinned Maven version.
 - Access to a GitLab project used only for these tests, and a GitLab access token for it.
 
@@ -25,7 +29,34 @@ export GITLAB_PROJECT_ID=<your project id>
 export GITLAB_TOKEN=<your token>
 ```
 
-In CI the same variables come from GitHub Secrets.
+In CI the token comes from the repository secret `GITLAB_TOKEN`, and `GITLAB_BASE_URL` and `GITLAB_PROJECT_ID` from repository variables.
+
+### Access token
+
+The client sends any GitLab access token in the `Authorization: Bearer` header, so the code is the same for both token types:
+
+- Local runs: an OAuth2 access token, as the assignment asks.
+- CI: a personal access token. An OAuth2 access token expires after about 2 hours, and every refresh returns a new refresh token and invalidates the old one. A static CI secret therefore cannot hold a working OAuth2 token, while a personal access token stays valid until its expiry date.
+
+Both token types need the `api` scope: the tests create, update and delete issues.
+
+To get an OAuth2 access token on gitlab.com (authorization code flow):
+
+1. In GitLab, open **User settings > Applications** and add an application with the `api` scope and a redirect URI such as `http://localhost:8080/callback`. Keep the application ID and secret.
+2. Open this URL in a browser, approve the access, and copy the `code` parameter from the address of the redirect page (nothing needs to listen on that address):
+   `https://gitlab.com/oauth/authorize?client_id=<application id>&redirect_uri=http://localhost:8080/callback&response_type=code&scope=api&state=<random value>`
+3. Exchange the code for a token and copy `access_token` from the response into `GITLAB_TOKEN`:
+
+```bash
+curl -s -X POST https://gitlab.com/oauth/token \
+  --data-urlencode "client_id=$GITLAB_CLIENT_ID" \
+  --data-urlencode "client_secret=$GITLAB_CLIENT_SECRET" \
+  --data-urlencode "code=<code from step 2>" \
+  --data-urlencode "grant_type=authorization_code" \
+  --data-urlencode "redirect_uri=http://localhost:8080/callback"
+```
+
+The access token is valid for about 2 hours; after that, the pre-run connectivity check fails with 401.
 
 ## Pre-run connectivity check
 
@@ -65,7 +96,7 @@ Issues and requests per run, counted from the code (requests include creating an
 
 | Test class           | Tests | Issues created | Requests |
 |----------------------|-------|----------------|----------|
-| `ConnectivityTest`   | 1     | 0              | 2 (pre-run check and smoke test) |
+| `ConnectivityTest`   | 1     | 0              | 2 (pre-run check and the test)   |
 | `CreateIssueTest`    | 7     | 3              | 10       |
 | `GetIssueTest`       | 3     | 1              | 5        |
 | `UpdateIssueTest`    | 4     | 2              | 8        |
@@ -185,6 +216,10 @@ These checks need a GitLab instance that the tests own. They are not run against
 - Rate limit boundary: send exactly the limit within the window; the last allowed request succeeds, and the next one returns 429 with `Retry-After` and `ratelimit-*` headers. This also exercises the client's 429 retry for real.
 - Parallel runs: run the suite with JUnit parallel execution to check that the test data of parallel tests stays isolated, and send concurrent updates to the same issue.
 
+### Monitoring (owned by the service owner)
+
+The pipeline has no scheduled run against gitlab.com. Synthetic monitoring of a production service belongs to its owner, who can act on an alert. A scheduled run from this project would only add load to a shared third-party service and report outages that nobody here can fix.
+
 ## Allure report
 
 The report groups the tests the same way in two views. Behaviors: epic (`API tests`, `E2E tests`), feature (one per endpoint, for example `Create issue`) and story (the `@Nested` group, for example `With invalid data`). Suites: parent suite (the test level), suite (the endpoint, for example `POST /projects/:id/issues`) and sub-suite (the same group). Allure has no annotation for suites and names a suite after the innermost class, so groups with the same name in different classes would merge; the `AllureSuiteLabels` extension therefore builds the suite labels from `@Epic`, the class `@DisplayName` and `@Story`. The Packages view follows the Java classes.
@@ -202,12 +237,54 @@ The report groups the tests the same way in two views. Behaviors: epic (`API tes
 ./mvnw test -Dtest='**/api/**'
 ./mvnw test -Dtest='**/e2e/**'
 
-# Run only the smoke subset (used by the scheduled monitoring run)
-./mvnw test -Dgroups=smoke
-
 # Open the Allure report after a test run
 ./mvnw allure:serve
 ```
+
+Run the build in the same Docker image as CI, from the project directory:
+
+```bash
+docker run --rm -v "$PWD":/workspace -w /workspace -v "$HOME/.m2":/root/.m2 \
+  -e GITLAB_BASE_URL -e GITLAB_PROJECT_ID -e GITLAB_TOKEN \
+  maven:3.10.2-eclipse-temurin-17-noble ./mvnw -B verify
+
+# The results are written to target/allure-results on the host
+./mvnw allure:serve
+```
+
+- The project directory is mounted as the working directory, so `target/` (with `target/allure-results`) stays on the host after the container stops.
+- `~/.m2` is mounted as the Maven cache, so dependencies are downloaded only once.
+- `-e NAME` without a value passes the variable from the current shell, so the token does not appear in the command or the shell history.
+
+## Continuous integration
+
+The workflow `.github/workflows/ci.yml` runs on every push and pull request to `master`, and on demand. Both jobs run in the Docker image above with `./mvnw`, so CI uses the same Java and Maven versions as a local run.
+
+```mermaid
+graph TD
+  trigger["push or pull request to master<br/>workflow_dispatch"] --> format
+  subgraph static["Job: static-checks"]
+    format["Compile and Spotless check"] --> sonar["SonarCloud analysis and quality gate"]
+  end
+  sonar --> api
+  subgraph tests["Job: tests"]
+    api["API tests"] -->|pass| e2e["End-to-end test"]
+    e2e --> report["Allure report"]
+    api -.->|fail| report
+  end
+  report --> artifact["Artifact allure-report<br/>every run"]
+  report -->|master only| pages["Publish to gh-pages<br/>with history"]
+```
+
+| Job                 | Steps                                                                                                         |
+|---------------------|---------------------------------------------------------------------------------------------------------------|
+| `Static checks`     | Compile, check formatting (Spotless), SonarCloud analysis with its quality gate                               |
+| `API and E2E tests` | API tests, then the end-to-end scenario if they pass, then the Allure report (also when tests fail)          |
+
+- One run at a time: all runs share one GitLab user and its rate limit, so the workflow uses one concurrency group. A running pipeline is never cancelled, so its tests always delete the issues they created.
+- SonarCloud analyses the framework code without a coverage condition: writing tests for the test framework is out of scope.
+- The Allure report is attached to every run as the `allure-report` artifact. Runs on `master` also publish it to [GitHub Pages](https://andriizhu.github.io/qa_backend_assignment/) together with the history of earlier runs, so the report shows trends.
+- Secrets: `GITLAB_TOKEN` and `SONAR_TOKEN`. Pull requests from forks get no secrets, so the tests job and the SonarCloud analysis are skipped with a notice instead of failing.
 
 ## Tech stack
 
@@ -218,3 +295,5 @@ The report groups the tests the same way in two views. Behaviors: epic (`API tes
 - AssertJ for assertions on deserialized models
 - Allure report with every request and response; the `Authorization` header is masked
 - AspectJ weaver (Surefire `-javaagent`), required by Allure to report `@Step` methods
+- Spotless with Google Java Format, SonarCloud
+- GitHub Actions, Docker image `maven:3.10.2-eclipse-temurin-17-noble`
