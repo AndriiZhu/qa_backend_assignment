@@ -174,25 +174,27 @@ The workflow `.github/workflows/ci.yml` runs on every push and pull request to `
 #### Current pipeline
 
 ```mermaid
-graph TD
+flowchart LR
   subgraph triggers["Triggers"]
     trigger["Pull request or push to master<br/>Manual run (workflow_dispatch)"]
   end
   subgraph staticJob["Job static-checks"]
+    direction TB
     spotless["Compile and Spotless check"] --> sonar["SonarCloud analysis and quality gate"]
   end
   subgraph testsJob["Job tests: against the live GitLab environment (gitlab.com)"]
+    direction TB
     api["API tests"] --> e2e["End-to-end test"]
     e2e --> report["Allure report"]
   end
   subgraph outputs["Report"]
+    direction TB
     artifact["Artifact allure-report<br/>every run"]
     pages["GitHub Pages with history<br/>master only"]
   end
-  trigger --> spotless
-  sonar --> api
-  report --> artifact
-  report --> pages
+  triggers --> staticJob
+  staticJob --> testsJob
+  testsJob --> outputs
 ```
 
 | Job                 | Steps                                                                                                         |
@@ -221,8 +223,10 @@ The report groups the tests the same way in two views. Behaviors: epic (`API tes
 The same suite in a full backend delivery flow, with the backend and the tests in one repository. Green boxes exist today; grey dashed boxes are planned.
 
 ```mermaid
-graph TD
+%%{init: {"flowchart": {"wrappingWidth": 320}}}%%
+flowchart LR
   subgraph pullRequest["Pull request: controlled environment"]
+    direction TB
     backendChange["Backend code change"]
     testChange["Test code change"]
     build["Build and unit tests<br/>backend changes only"]
@@ -234,6 +238,7 @@ graph TD
     staticChecks --> containerTests
   end
   subgraph afterMerge["After merge: test environment"]
+    direction TB
     deploy["Deploy to the test environment<br/>backend changes only"]
     verification["Same suite as post-deploy verification<br/>API and E2E tests"]
     allure["Allure report on GitHub Pages"]
@@ -244,14 +249,13 @@ graph TD
     allure --> notify
     notify --> promotion
   end
-  containerTests --> deploy
-  containerTests --> verification
   subgraph legend["Legend"]
-    direction LR
+    direction TB
     legendExists["Exists today"]
     legendPlanned["Planned"]
   end
-  promotion ~~~ legend
+  pullRequest --> afterMerge
+  afterMerge ~~~ legend
 
   classDef exists fill:#d1f0d8,stroke:#1a7f37,stroke-width:2px,color:#000
   classDef planned fill:#f0f0f0,stroke:#8c8c8c,stroke-dasharray:5 5,color:#555
