@@ -28,8 +28,10 @@ The tests read their configuration from environment variables only. Secrets are 
 ```bash
 export GITLAB_BASE_URL=https://gitlab.com
 export GITLAB_PROJECT_ID=<your project id>
-export GITLAB_TOKEN=<your token>
+# GITLAB_TOKEN: see "Access token" below
 ```
+
+`export` sets the variables in the current shell only. Do not commit tokens: for repeated local runs, keep the variables in an untracked `.env` file (already in `.gitignore`) loaded by your shell or by a tool such as direnv.
 
 In CI the token comes from the repository secret `GITLAB_TOKEN`, and `GITLAB_BASE_URL` and `GITLAB_PROJECT_ID` from repository variables.
 
@@ -37,10 +39,12 @@ In CI the token comes from the repository secret `GITLAB_TOKEN`, and `GITLAB_BAS
 
 The client sends any GitLab access token in the `Authorization: Bearer` header, so the code is the same for both token types:
 
-- Local runs: an OAuth2 access token, as the assignment asks.
-- CI: a personal access token. An OAuth2 access token expires after about 2 hours, and every refresh returns a new refresh token and invalidates the old one. A static CI secret therefore cannot hold a working OAuth2 token, while a personal access token stays valid until its expiry date.
+- Local runs: option A or option B below.
+- CI: a personal access token (option B). An OAuth2 access token expires after about 2 hours, and every refresh returns a new refresh token and invalidates the old one. A static CI secret therefore cannot hold a working OAuth2 token, while a personal access token stays valid until its expiry date.
 
 Both token types need the `api` scope: the tests create, update and delete issues.
+
+#### Option A: OAuth2 access token (assignment requirement)
 
 To get an OAuth2 access token on gitlab.com, use the device authorization grant: it needs no client secret and no redirect handling, only a browser to approve the access. The commands below use `curl` and `jq`, and must run in the same shell session.
 
@@ -69,6 +73,15 @@ export GITLAB_TOKEN=$(curl -s -X POST https://gitlab.com/oauth/token \
 If `GITLAB_TOKEN` is `null`, the access was not approved yet or the device code expired: approve it and repeat step 4, or start again from step 2.
 
 The access token is valid for about 2 hours; after that, the pre-run connectivity check fails with 401.
+
+#### Option B: personal access token (simplest, also used in CI)
+
+1. In GitLab, open **User settings > Access > Personal access tokens** and add a token with the `api` scope and a short expiry date.
+2. Set it in the current shell. `read -s` does not show the token and keeps it out of the shell history:
+
+```bash
+read -rs GITLAB_TOKEN && export GITLAB_TOKEN
+```
 
 ## Pre-run connectivity check
 
