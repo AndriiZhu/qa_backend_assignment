@@ -1,6 +1,8 @@
 # GitLab Issues API test automation
 
 [![CI](https://github.com/AndriiZhu/qa_backend_assignment/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/AndriiZhu/qa_backend_assignment/actions/workflows/ci.yml)
+[![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=AndriiZhu_qa_backend_assignment&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=AndriiZhu_qa_backend_assignment)
+[![Allure report](https://img.shields.io/badge/Allure-report-orange)](https://andriizhu.github.io/qa_backend_assignment/)
 
 Automated backend tests for the create, read, update and delete operations of the GitLab Issues API.
 
