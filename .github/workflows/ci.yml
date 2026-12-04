@@ -104,6 +104,8 @@ jobs:
         run: ./mvnw -B -ntp test -Dtest='**/api/**'
 
       - name: End-to-end test
+        # Runs also when API tests fail, so the report shows both test levels
+        if: ${{ !cancelled() }}
         env:
           GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
         # The build deletes target/allure-results before the tests; skip that to keep the API results
