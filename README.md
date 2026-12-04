@@ -257,37 +257,29 @@ docker run --rm -v "$PWD":/workspace -w /workspace -v "$HOME/.m2":/root/.m2 \
 
 The workflow `.github/workflows/ci.yml` runs on every push and pull request to `master`, and on demand. Both jobs run in the Docker image above with `./mvnw`, so CI uses the same Java and Maven versions as a local run.
 
-The diagram shows where this suite fits in a full backend delivery pipeline with two test stages.
+### Current pipeline
 
 ```mermaid
 graph TD
-  subgraph prStage["Pull request in the backend repository: controlled environment"]
-    build["Build and unit tests"] -.-> backendChecks["Static checks"]
-    backendChecks -.-> containers["Start the backend in containers<br/>docker compose / Testcontainers"]
-    containers -.-> wideApi["API tests with wider scope<br/>rate limit boundary, parallel runs, destructive cases"]
+  subgraph triggers["Triggers"]
+    trigger["Pull request or push to master<br/>Manual run (workflow_dispatch)"]
   end
-  wideApi -.->|merge| deploy["Deploy to the test environment"]
-  deploy -.->|repository_dispatch| trigger
-  subgraph suite["This suite: post-deploy verification on the live environment"]
-    trigger["push or pull request to master<br/>workflow_dispatch"] --> staticChecks["Job static-checks<br/>Spotless, SonarCloud"]
-    staticChecks --> api["API tests"]
-    api --> e2e["End-to-end test"]
+  subgraph staticJob["Job static-checks"]
+    spotless["Compile and Spotless check"] --> sonar["SonarCloud analysis and quality gate"]
+  end
+  subgraph testsJob["Job tests: against the live GitLab environment (gitlab.com)"]
+    api["API tests"] --> e2e["End-to-end test"]
     e2e --> report["Allure report"]
-    report --> artifact["Artifact allure-report<br/>every run"]
-    report -->|master only| pages["Publish to gh-pages<br/>with history"]
-    report -.-> notify["Summary to Slack / Teams"]
   end
-  suite -.->|all tests pass| promote["Promote to the next environment"]
-
-  classDef implemented fill:#d1f0d8,stroke:#1a7f37,stroke-width:2px,color:#000
-  classDef planned fill:#f0f0f0,stroke:#8c8c8c,stroke-dasharray:5 5,color:#555
-  class trigger,staticChecks,api,e2e,report,artifact,pages implemented
-  class build,backendChecks,containers,wideApi,deploy,notify,promote planned
+  subgraph outputs["Report"]
+    artifact["Artifact allure-report<br/>every run"]
+    pages["GitHub Pages with history<br/>master only"]
+  end
+  trigger --> spotless
+  sonar --> api
+  report --> artifact
+  report --> pages
 ```
-
-Legend: green with a solid border is implemented in this repository (`.github/workflows/ci.yml`); grey with a dashed border is planned. The wider-scope API tests are described in [Beyond this suite](#in-a-controlled-environment-own-gitlab-instance).
-
-This suite can live in a separate repository, as it does now, triggered by the deployment (for example with `repository_dispatch`), or inside the backend repository as a pipeline stage.
 
 | Job                 | Steps                                                                                                         |
 |---------------------|---------------------------------------------------------------------------------------------------------------|
@@ -298,6 +290,51 @@ This suite can live in a separate repository, as it does now, triggered by the d
 - SonarCloud analyses the framework code without a coverage condition: writing tests for the test framework is out of scope.
 - The Allure report is attached to every run as the `allure-report` artifact. Runs on `master` also publish it to [GitHub Pages](https://andriizhu.github.io/qa_backend_assignment/) together with the history of earlier runs, so the report shows trends.
 - Secrets: `GITLAB_TOKEN` and `SONAR_TOKEN`. Pull requests from forks get no secrets, so the tests job and the SonarCloud analysis are skipped with a notice instead of failing.
+
+### Target pipeline
+
+The same suite in a full backend delivery flow, with the backend and the tests in one repository. Green boxes exist today; grey dashed boxes are planned.
+
+```mermaid
+graph TD
+  subgraph pullRequest["Pull request: controlled environment"]
+    backendChange["Backend code change"]
+    testChange["Test code change"]
+    build["Build and unit tests<br/>backend changes only"]
+    staticChecks["Static checks: one SonarCloud project,<br/>sources and tests analysed separately"]
+    containerTests["API and E2E tests against the backend in containers<br/>wider scope: rate limit boundary, parallel runs, destructive cases<br/>merge when green"]
+    backendChange --> build
+    build --> staticChecks
+    testChange --> staticChecks
+    staticChecks --> containerTests
+  end
+  subgraph afterMerge["After merge: test environment"]
+    deploy["Deploy to the test environment<br/>backend changes only"]
+    verification["Same suite as post-deploy verification<br/>API and E2E tests"]
+    allure["Allure report on GitHub Pages"]
+    notify["Summary to Slack / Teams"]
+    promotion["Promotion gate to the next environment"]
+    deploy --> verification
+    verification --> allure
+    allure --> notify
+    notify --> promotion
+  end
+  containerTests --> deploy
+  containerTests --> verification
+  subgraph legend["Legend"]
+    direction LR
+    legendExists["Exists today"]
+    legendPlanned["Planned"]
+  end
+  promotion ~~~ legend
+
+  classDef exists fill:#d1f0d8,stroke:#1a7f37,stroke-width:2px,color:#000
+  classDef planned fill:#f0f0f0,stroke:#8c8c8c,stroke-dasharray:5 5,color:#555
+  class testChange,staticChecks,verification,allure,legendExists exists
+  class backendChange,build,containerTests,deploy,notify,promotion,legendPlanned planned
+```
+
+The wider-scope tests are described in [Beyond this suite](#in-a-controlled-environment-own-gitlab-instance). The suite can also live in a separate repository, as it does now, triggered by the deployment through `repository_dispatch`.
 
 ## Tech stack
 
