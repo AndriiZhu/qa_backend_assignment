@@ -249,7 +249,7 @@ graph TD
     notify --> promotion
   end
   subgraph production["Production"]
-    monitoring["Monitoring: know before the customer calls<br/>Sentry error tracking + scheduled read-only smoke subset of this suite"]
+    monitoring["Monitoring<br/>Sentry error tracking + scheduled read-only smoke subset of tests"]
   end
   promotion --> monitoring
   mergeGate --> deploy
