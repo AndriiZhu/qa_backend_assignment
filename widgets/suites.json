@@ -1,0 +1,1 @@
+{"total":2,"items":[{"uid":"8296116fb5ecdcc50ae710349f189d84","name":"API tests","statistic":{"failed":0,"broken":0,"skipped":0,"passed":26,"unknown":0,"total":26}},{"uid":"97f6a953affb6a0b0794837bfa0af982","name":"E2E tests","statistic":{"failed":0,"broken":0,"skipped":0,"passed":1,"unknown":0,"total":1}}]}
