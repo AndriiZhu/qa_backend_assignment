@@ -174,6 +174,7 @@ The workflow `.github/workflows/ci.yml` runs on every push and pull request to `
 #### Current pipeline
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 400, "nodeSpacing": 60}}}%%
 graph TD
   subgraph triggers["Triggers"]
     trigger["Pull request or push to master<br/>Manual run (workflow_dispatch)"]
@@ -221,17 +222,20 @@ The report groups the tests the same way in two views. Behaviors: epic (`API tes
 The same suite in a full backend delivery flow, with the backend and the tests in one repository. Green boxes exist today; grey dashed boxes are planned.
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 400, "nodeSpacing": 60}}}%%
 graph TD
   subgraph pullRequest["Pull request: controlled environment"]
     backendChange["Backend code change"]
     testChange["Test code change"]
     build["Build and unit tests<br/>backend changes only"]
     staticChecks["Static checks: one SonarCloud project,<br/>sources and tests analysed separately"]
-    containerTests["API and E2E tests against the backend in containers<br/>wider scope: rate limit boundary, parallel runs, destructive cases<br/>merge when green"]
+    containerTests["API and E2E tests against the backend in containers<br/>wider scope: rate limit boundary, parallel runs, destructive cases"]
+    mergeGate{"Merge when green"}
     backendChange --> build
     build --> staticChecks
     testChange --> staticChecks
     staticChecks --> containerTests
+    containerTests --> mergeGate
   end
   subgraph afterMerge["After merge: test environment"]
     deploy["Deploy to the test environment<br/>backend changes only"]
@@ -244,8 +248,8 @@ graph TD
     allure --> notify
     notify --> promotion
   end
-  containerTests --> deploy
-  containerTests --> verification
+  mergeGate --> deploy
+  mergeGate --> verification
   subgraph legend["Legend"]
     direction LR
     legendExists["Exists today"]
@@ -256,7 +260,7 @@ graph TD
   classDef exists fill:#d1f0d8,stroke:#1a7f37,stroke-width:2px,color:#000
   classDef planned fill:#f0f0f0,stroke:#8c8c8c,stroke-dasharray:5 5,color:#555
   class testChange,staticChecks,verification,allure,legendExists exists
-  class backendChange,build,containerTests,deploy,notify,promotion,legendPlanned planned
+  class backendChange,build,containerTests,mergeGate,deploy,notify,promotion,legendPlanned planned
 ```
 
 The wider-scope tests are described in [In a controlled environment](#in-a-controlled-environment-own-gitlab-instance). The suite can also live in a separate repository, as it does now, triggered by the deployment through `repository_dispatch`.
