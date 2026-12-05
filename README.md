@@ -239,7 +239,7 @@ graph TD
   end
   subgraph afterMerge["After merge: test environment"]
     deploy["Deploy to the test environment<br/>backend changes only"]
-    verification["Same suite as post-deploy verification<br/>API and E2E tests"]
+    verification["Post-deploy verification<br/>this API and E2E suite"]
     allure["Allure report on GitHub Pages"]
     notify["Summary to Slack / Teams"]
     promotion["Promotion gate to the next environment"]
