@@ -16,6 +16,8 @@ public final class IssuesClient {
 
   private static final String ISSUES_PATH = "/projects/{projectId}/issues";
   private static final String ISSUE_PATH = ISSUES_PATH + "/{issueIid}";
+  private static final String ISSUE_SUBSCRIBE_PATH = ISSUE_PATH + "/subscribe";
+  private static final String ISSUE_UNSUBSCRIBE_PATH = ISSUE_PATH + "/unsubscribe";
   private static final String PROJECT_ID_PARAM = "projectId";
   private static final String ISSUE_IID_PARAM = "issueIid";
 
@@ -75,6 +77,14 @@ public final class IssuesClient {
 
   public Response delete(long issueIid) {
     return issueRequest(issueIid).delete(ISSUE_PATH);
+  }
+
+  public Response subscribe(long issueIid) {
+    return issueRequest(issueIid).post(ISSUE_SUBSCRIBE_PATH);
+  }
+
+  public Response unsubscribe(long issueIid) {
+    return issueRequest(issueIid).post(ISSUE_UNSUBSCRIBE_PATH);
   }
 
   private Response createWithBody(Object body) {

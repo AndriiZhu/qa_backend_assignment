@@ -64,6 +64,7 @@ One test class per endpoint in `src/test/java/.../api`, grouped with `@Nested` c
 | `GET /projects/:id/issues/:issue_iid` | <ul><li>One test: 200, issue schema, same data as created</li><li>404 for unknown issue, negative iid and unknown project</li><li>400 for a non-numeric iid</li></ul> |
 | `PUT /projects/:id/issues/:issue_iid` | <ul><li>One request updates `title`, `description`, `due_date` and `discussion_locked`, and fields not sent (`state`, `confidential`, `labels`) keep their values</li><li>`description` length 1,048,576 / 1,048,577</li><li>400 for empty update, unknown `state_event` and non-boolean `confidential`</li><li>404 for unknown issue</li></ul> |
 | `DELETE /projects/:id/issues/:issue_iid` | <ul><li>204 and the issue can no longer be read</li><li>404 for unknown issue and for an issue that is already deleted</li></ul> |
+| `POST /projects/:id/issues/:issue_iid/subscribe` and `/unsubscribe` (additional practice, beyond the assignment) | <ul><li>The issue creator is subscribed by default; an anonymous reader sees `subscribed: false`</li><li>201 and the new `subscribed` value in the response for subscribe and unsubscribe</li><li>304 for a repeated subscribe or unsubscribe</li></ul> |
 | Authentication | <ul><li>401 without a token and with an invalid token</li><li>Checked on create: the test project is public, so anonymous reads succeed</li></ul> |
 
 The exact error message text is GitLab's wording, not part of the contract, so it is not compared.

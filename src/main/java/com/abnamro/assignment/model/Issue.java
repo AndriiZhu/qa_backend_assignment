@@ -17,6 +17,7 @@ public record Issue(
     IssueState state,
     String dueDate,
     Boolean discussionLocked,
+    Boolean subscribed,
     boolean confidential,
     List<String> labels,
     OffsetDateTime createdAt,
